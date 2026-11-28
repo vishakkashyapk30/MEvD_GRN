@@ -152,7 +152,7 @@ def bear_metric_table():
     def ours(ds, m, sd):
         x = LBM[(LBM["dataset"] == ds) & (LBM["method"] == m) & (LBM["seed"] == sd)] if len(LBM) else LBM
         return float(x["AUROC"].iloc[0]) if len(x) else None
-    head = ("| Dataset | Seed | Paper: LINGER | Paper: ATAC shuffled across genes | Released, our scoring | "
+    head = ("| Dataset | Seed | Paper: LINGER | Paper: RNA and ATAC both shuffled (its near-null baseline) | Released, our scoring | "
             "Re-run, full data | Re-run, ATAC peaks shuffled | Re-run, ATAC fully randomised |")
     out = [head, "|" + "---|" * 8]
     for ds, sd in linger_rows():
@@ -317,8 +317,10 @@ Covariate-adjusted AUROC, ChIP-seq ground truth:
 {linger_table('AUROC_adjusted')}
 
 BEAR-GRN's own metric (AUROC over the edges a method outputs that fall in the ground-truth universe; no hub control),
-ChIP-seq ground truth. Our metric port reproduces the paper's released-network numbers to within 0.005; the paper's
-ATAC-shuffle runs are scored on about 5% as many edges as its unshuffled run:
+ChIP-seq ground truth. Our metric port reproduces the paper's released-network numbers to within 0.005. The paper has no
+ATAC-only shuffle: its "ATAC-gene shuffle" permutes both the expression rows and the ATAC data (a near-null baseline),
+and those runs are scored on about 10% as many edges. Its ATAC-only test is cross-cell-type substitution (ATAC from
+another cell type), where only LINGER is sensitive:
 
 {bear_metric_table()}""")
 

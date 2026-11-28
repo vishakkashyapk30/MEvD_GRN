@@ -157,10 +157,12 @@ Covariate-adjusted AUROC, ChIP-seq ground truth:
 | **Mean over the 4 runs** | | | 0.519 | 0.530 | 0.533 | 0.534 |
 
 BEAR-GRN's own metric (AUROC over the edges a method outputs that fall in the ground-truth universe; no hub control),
-ChIP-seq ground truth. Our metric port reproduces the paper's released-network numbers to within 0.005; the paper's
-ATAC-shuffle runs are scored on about 5% as many edges as its unshuffled run:
+ChIP-seq ground truth. Our metric port reproduces the paper's released-network numbers to within 0.005. The paper has no
+ATAC-only shuffle: its "ATAC-gene shuffle" permutes both the expression rows and the ATAC data (a near-null baseline),
+and those runs are scored on about 10% as many edges. Its ATAC-only test is cross-cell-type substitution (ATAC from
+another cell type), where only LINGER is sensitive:
 
-| Dataset | Seed | Paper: LINGER | Paper: ATAC shuffled across genes | Released, our scoring | Re-run, full data | Re-run, ATAC peaks shuffled | Re-run, ATAC fully randomised |
+| Dataset | Seed | Paper: LINGER | Paper: RNA and ATAC both shuffled (its near-null baseline) | Released, our scoring | Re-run, full data | Re-run, ATAC peaks shuffled | Re-run, ATAC fully randomised |
 |---|---|---|---|---|---|---|---|
 | Macrophage_S1 | 0 | 0.596 | 0.466 | 0.597 | 0.523 | 0.538 | 0.529 |
 | Macrophage_S1 | 1 | 0.596 | 0.466 | 0.597 | 0.573 | 0.543 | 0.549 |
