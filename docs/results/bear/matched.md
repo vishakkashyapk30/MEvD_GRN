@@ -19,6 +19,7 @@ Mean over seeds within a dataset, then over datasets. Pairs a method does not ou
 | LDA, cell data only | 9 | 0.519 | 0.584 | 0.574 | 0.556 | 0.563 | 0.557 | 0.543 |
 | gradient boosting, cell data only | 9 | 0.542 | 0.636 | 0.571 | 0.553 | 0.572 | 0.564 | 0.555 |
 | MLP (32 units), cell data only | 9 | 0.528 | 0.578 | 0.567 | 0.553 | 0.558 | 0.552 | 0.539 |
+| MeVD-GRN, same-TF negatives + within-TF ranking loss | 9 | 0.593 | 0.686 | 0.553 | 0.552 | 0.578 | 0.567 | 0.564 |
 | QDA, cell data only | 9 | 0.526 | 0.568 | 0.567 | 0.550 | 0.558 | 0.554 | 0.553 |
 | QDA, all features | 9 | 0.554 | 0.630 | 0.559 | 0.547 | 0.560 | 0.557 | 0.563 |
 | Gaussian naive Bayes, cell data only | 9 | 0.522 | 0.563 | 0.567 | 0.545 | 0.552 | 0.548 | 0.549 |
@@ -89,6 +90,7 @@ Mean over seeds within a dataset, then over datasets. Pairs a method does not ou
 | MeVD-GRN | 5 | 0.531 | 0.524 | 0.544 | 0.546 | 0.576 | 0.580 | 0.510 |
 | Pearson | 5 | 0.540 | 0.559 | 0.558 | 0.545 | 0.546 | 0.547 | 0.511 |
 | MeVD-GRN, same-TF training negatives (simple models' rule) | 5 | 0.527 | 0.496 | 0.547 | 0.541 | 0.559 | 0.565 | 0.516 |
+| MeVD-GRN, same-TF negatives + within-TF ranking loss | 5 | 0.516 | 0.487 | 0.542 | 0.534 | 0.550 | 0.556 | 0.514 |
 | Gaussian graphical model (ridge, label-free) | 5 | 0.523 | 0.534 | 0.528 | 0.527 | 0.528 | 0.526 | 0.508 |
 | MeVD-GRN, L2 (no cell-type labels) | 5 | 0.537 | 0.535 | 0.525 | 0.525 | 0.529 | 0.528 | 0.518 |
 | Gaussian mixture classifier, cell data only | 5 | 0.534 | 0.533 | 0.515 | 0.512 | 0.519 | 0.519 | 0.514 |
@@ -135,6 +137,7 @@ Mean over seeds within a dataset, then over datasets. Pairs a method does not ou
 | logistic regression, cell data only | 6 | 0.549 | 0.559 | 0.587 | 0.562 | 0.566 | 0.558 | 0.561 |
 | gradient boosting, cell data only | 6 | 0.567 | 0.623 | 0.586 | 0.561 | 0.582 | 0.571 | 0.570 |
 | LDA, cell data only | 6 | 0.551 | 0.559 | 0.587 | 0.560 | 0.565 | 0.557 | 0.561 |
+| MeVD-GRN, same-TF negatives + within-TF ranking loss | 6 | 0.601 | 0.677 | 0.558 | 0.554 | 0.583 | 0.567 | 0.580 |
 | LDA, all features | 6 | 0.584 | 0.647 | 0.563 | 0.553 | 0.571 | 0.558 | 0.588 |
 | QDA, cell data only | 6 | 0.542 | 0.552 | 0.574 | 0.552 | 0.558 | 0.551 | 0.560 |
 | Gaussian-kernel logistic regression, all features | 6 | 0.603 | 0.673 | 0.547 | 0.550 | 0.592 | 0.564 | 0.611 |
@@ -208,6 +211,7 @@ Mean over seeds within a dataset, then over datasets. Pairs a method does not ou
 | MeVD-GRN without Geneformer | 2 | 0.499 | 0.523 | 0.515 | 0.518 | 0.531 | 0.535 | 0.476 |
 | MeVD-GRN | 6 | 0.512 | 0.556 | 0.521 | 0.518 | 0.526 | 0.527 | 0.506 |
 | MeVD-GRN, seeds 42-44 only (the seeds of the ATAC and negative-sampling runs) | 6 | 0.514 | 0.558 | 0.519 | 0.517 | 0.525 | 0.526 | 0.509 |
+| MeVD-GRN, same-TF negatives + within-TF ranking loss | 6 | 0.527 | 0.542 | 0.525 | 0.516 | 0.524 | 0.527 | 0.516 |
 | Gaussian graphical model (ridge, label-free) | 6 | 0.511 | 0.520 | 0.518 | 0.513 | 0.514 | 0.514 | 0.506 |
 | MLP (32 units), all features | 6 | 0.478 | 0.513 | 0.521 | 0.513 | 0.522 | 0.529 | 0.500 |
 | Gaussian mixture classifier, cell data only | 6 | 0.557 | 0.509 | 0.509 | 0.510 | 0.516 | 0.514 | 0.517 |

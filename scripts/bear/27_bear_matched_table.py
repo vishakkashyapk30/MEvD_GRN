@@ -25,6 +25,7 @@ LABEL = {
     "mevd_fm_h384_hubmotif_atacshuffle": "MeVD-GRN, ATAC shuffled across genes",
     "mevd_fm_h384_hubmotif_seeds42to44": "MeVD-GRN, seeds 42-44 only (the seeds of the ATAC and negative-sampling runs)",
     "mevd_fm_h384_hubmotif_sametf": "MeVD-GRN, same-TF training negatives (simple models' rule)",
+    "mevd_fm_h384_hubmotif_sametf_bpr": "MeVD-GRN, same-TF negatives + within-TF ranking loss",
     "mevd_fm_h384_hubmotif_nofm": "MeVD-GRN without Geneformer", "mevd_fm_h384_hubmotif_seq": "MeVD-GRN, sequential curriculum",
     "baseline_indegree": "In-degree", "baseline_pearson": "Pearson", "baseline_grnboost2": "GRNBoost2",
     "baseline_coverage": "All measured pairs", "lf_ggm_ridge": "Gaussian graphical model (ridge, label-free)",
