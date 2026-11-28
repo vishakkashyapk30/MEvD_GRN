@@ -1,6 +1,8 @@
 # MeVD-GRN on PBMC10k Multiome, scored against LINGER-style Cistrome ChIP
 
 Status: **design pre-registered (2026-10-01, before any result existed); code being built.**
+**Update 2026-11-29:** LINGER re-run done and scored like-for-like (§13). LINGER beats MeVD-GRN in both candidate
+spaces, but both methods' Cistrome scores are TF-agnostic and below a TF-agnostic ATAC ranker.
 This is a living document. It is updated as the build progresses, so nothing is lost if a session is interrupted.
 
 Why this benchmark: see [../reference/multiome_grn_benchmark_consensus.md](../reference/multiome_grn_benchmark_consensus.md).
@@ -408,8 +410,9 @@ single-seed numbers, not the headline.**
 - **The EpiAwareNet protocol** (its own PBMC file, DoRothEA, 80/20 edge split) is not implemented. Our
   `random` regime is the closest analogue, but it is not the same file or label set, so it is not directly
   comparable.
-- **The `linger_tg` candidate space** needs the LINGER re-run. Until then, every number is on the
-  `expressed` space (25,477 genes), which differs from LINGER's own TG rows.
+- ~~**The `linger_tg` candidate space** needs the LINGER re-run.~~ Done 2026-11-29 (§13): the LINGER re-run
+  (job 106119) reproduces Table S7 (0.7089 vs 0.7143) and defines `linger_tg` (14,862 genes). MeVD-GRN on
+  `linger_tg` exists only for local seed 42; the October Ada 5-seed score matrices are gone.
 - **KnockTF and other supporting ground truths** (LINGER Table S8) are not built.
 
 ## 10. Interim results (2026-10-01 20:45 IST; job 474 at ~86/220 units)
@@ -772,5 +775,121 @@ Restricted candidate spaces (own row vs the TF-agnostic ATAC ranker in the same 
   TF-specific signal, and the pre-registered win criterion (beat degree-only and gene-ID baselines) was too
   weak (see §12.1). The same analysis must be applied to LINGER's own score matrix, which needs the LINGER
   re-run. If LINGER's rows are also TF-agnostic, the metric does not measure regulation for either method.
+  **Done in §13.3: they are** (own 0.7089 vs swap 0.7050 in `linger_tg`).
 - Scope: seed 42, local build, `tf` and `target_all` models for 4 cell types. Not a replacement for the Ada
   5-seed results.
+
+## 13. LINGER re-run on the benchmark's cells, and the like-for-like comparison (2026-11-29, Ada job 106119)
+
+### Run
+- `LingerGRN==1.110` on the same cells and features as MeVD-GRN: 9,543 labelled cells, 25,485 genes,
+  143,885 peaks. Uses LINGER's general GRN (`data_bulk`) and builds cell-type-specific networks for the 4 cell
+  types. Code: `slurm/pbmc/pbmc_linger.sh`; export in `src/benchmarks/pbmc_linger_run.py`.
+- `LL_net.TF_RE_LINGER_chr` is patched (`ii=ii+1` → `ii=times`, unset loop variable), as in the BEAR-GRN
+  re-run. The patch goes into a copy of the package placed first on `PYTHONPATH`, and the job aborts if the
+  buggy line is still present.
+- Earlier attempts:
+  - job 819: out of memory at 30 GB;
+  - job 2399: `psutil` missing;
+  - job 74378: held in the queue.
+- Job 106119: completed in 2 h 11 min on gnode077, with 40 CPUs, 1 GPU and 120 GB requested (peak RSS 108 GiB).
+- Output: 14,862 target genes × 451 TFs per cell type. The same 14,862 TGs appear in all 4 cell types, and
+  they define the `linger_tg` space.
+- In the `expressed` space, genes outside LINGER's TG set get the lowest score (row minimum − 1).
+
+### 13.1 Reproduction of Table S7
+
+| LINGER | candidate space | AUROC (19) | AUPR ratio (19) |
+|---|---|---|---|
+| Published, Table S7 | its own TGs | 0.7143 | 2.2526 |
+| **Re-run** | `linger_tg` (14,862 genes) | **0.7089** | **2.133** |
+| Re-run | `expressed` (25,477 genes) | 0.7919 | 3.249 |
+
+- **Close reproduction:** −0.005 AUROC and −0.12 AUPR ratio against the published means.
+- Per dataset: mean |difference| 0.039, Pearson r = 0.66 (p = 0.002) over the 19 datasets. The largest
+  difference is RUNX1/81223 (0.485 vs 0.599), which is also the published table's weakest dataset.
+- Per cell type, re-run vs published:
+  - classical monocytes: 0.7007 vs 0.7111;
+  - naive CD4 T: 0.7391 vs 0.7071;
+  - naive B: 0.6831 vs 0.7220;
+  - mDC: 0.7168 vs 0.7583.
+- This is a single run with no seed control, so per-dataset differences of a few hundredths are expected.
+- LINGER scores higher in `expressed` because genes outside its TG set, mostly genes without nearby accessible
+  peaks, are ranked last. Membership in the TG set is therefore itself an accessibility prior (§12.1).
+
+### 13.2 Like-for-like comparison (same cells, same candidate spaces)
+
+| Method | `expressed` AUROC / AUPR ratio | `linger_tg` AUROC / AUPR ratio |
+|---|---|---|
+| **LINGER, re-run** | **0.7919 / 3.249** | **0.7089 / 2.133** |
+| MeVD-GRN fm_h384, `tf`, Ada 5 seeds (§11) | 0.7343 / 2.135 | not available (see below) |
+| MeVD-GRN fm_h384, `tf`, local seed 42 | 0.6904 / 2.049 | 0.5728 / 1.370 |
+| MeVD-GRN fm_h384, `target_all`, local seed 42 | 0.7449 / 2.278 | 0.5877 / 1.432 |
+| *ATAC RP gene activity (TF-agnostic)* | *0.8141 / 3.679* | *0.7284 / 2.522* |
+| *RNA mean (TF-agnostic)* | *0.7401* | *0.6484* |
+| *RNA detection rate (TF-agnostic)* | *0.7408* | *0.6493* |
+| LINGER, published (Table S7) | — | 0.7143 / 2.2526 |
+| SCENIC+, published (Table S7) | — | 0.5481 / 1.2905 |
+
+- **LINGER is ahead of MeVD-GRN in both spaces.**
+  - In `linger_tg` the gap is +0.12 over MeVD-GRN's best (`target_all`, 0.588).
+  - In `expressed` it is +0.047 over `target_all` and +0.058 over the Ada 5-seed `tf` mean.
+- **The §10 comparison is withdrawn.** §10's "MeVD-GRN 0.734 vs LINGER 0.714" compared different candidate
+  spaces. On the same cells and spaces, LINGER wins.
+- **Ada 5-seed scores on `linger_tg` cannot be computed.** The October Ada score matrices are no longer on
+  /share1; only the summary TSVs survive. Rescoring `linger_tg` over 5 seeds would need retraining.
+  - In `expressed`, local seed 42 (`tf`) is 0.044 below the Ada 5-seed mean.
+  - Even shifted up by that amount, MeVD-GRN in `linger_tg` (about 0.62) stays far below LINGER (0.709).
+  - The gap is about 25 times the Ada seed std (0.005).
+- **Neither method beats the TF-agnostic ATAC-activity ranker.**
+  - LINGER is 0.022 below it in `expressed` and 0.020 below in `linger_tg`.
+  - The ATAC ranker beats the re-run on 13 of 19 datasets, and the published Table S7 LINGER on 10 of 19.
+- **In `linger_tg`, MeVD-GRN is also below the RNA-mean ranker** (0.573-0.588 vs 0.648).
+
+### 13.3 TF-specificity of LINGER's scores (the open question of §12.4)
+Columns are as in §12.4. Positives are the Cistrome top-1000 genes inside the space, as in LINGER's code.
+
+| Space | Model | own | swap | mean row | resid | within ATAC strata |
+|---|---|---|---|---|---|---|
+| `expressed` | LINGER | 0.7919 | 0.7898 | 0.7900 | 0.4070 | 0.7356 |
+| `expressed` | MeVD-GRN `tf` | 0.6904 | 0.6849 | 0.7142 | 0.4450 | 0.5993 |
+| `expressed` | MeVD-GRN `target_all` | 0.7449 | 0.7443 | 0.7444 | 0.5453 | 0.6989 |
+| `linger_tg` | LINGER | 0.7089 | 0.7050 | 0.7055 | 0.5284 | 0.5931 |
+| `linger_tg` | MeVD-GRN `tf` | 0.5728 | 0.5585 | 0.5693 | 0.4963 | 0.5588 |
+| `linger_tg` | MeVD-GRN `target_all` | 0.5877 | 0.5868 | 0.5870 | 0.5378 | 0.5717 |
+
+- **LINGER's rows are also TF-agnostic.**
+  - Another evaluation TF's row scores a dataset almost as well as the dataset's own TF: 0.7050 vs 0.7089 in
+    `linger_tg`, 0.7898 vs 0.7919 in `expressed`.
+  - The TF-agnostic mean row matches the own row.
+  - The TF-specific residual is near chance (0.528 in `linger_tg`) or below it (0.407 in `expressed`).
+- **LINGER's lead over MeVD-GRN comes from the shared per-gene ranking, not from TF specificity.**
+  - In `linger_tg`, LINGER's residual (0.528) is no higher than MeVD-GRN `target_all`'s (0.538).
+  - Within ATAC strata LINGER keeps more: 0.593 vs 0.572 in `linger_tg`, and 0.736 vs 0.699 in `expressed`,
+    where the second figure includes TG-set membership. So LINGER's shared ranking carries some per-gene
+    information beyond ATAC activity.
+- **Answer to §12.4.** The LINGER-protocol Cistrome AUROC does not measure TF-specific regulation for either
+  method.
+  - It ranks methods by how well a largely TF-agnostic per-gene score tracks ChIP regulatory potential.
+  - ATAC gene activity alone does this better than both methods.
+  - Other published PBMC numbers on this metric (KEGNI 0.699, scTFBridge) have not been tested here. They use
+    the same metric, so the same caveat applies until an own-vs-swap control is run on them.
+
+### 13.4 Consequences
+- **PBMC Cistrome AUROC cannot carry a MeVD-GRN claim.** LINGER is better on it, and the metric is
+  TF-agnostic for both methods.
+- **If reported, report the controls with it:** the TF-agnostic ATAC ranker, the own-vs-swap comparison, and
+  the residual. Then it becomes evidence on what the metric measures, not a method ranking.
+- **A 5-seed MeVD-GRN `linger_tg` number** would need Ada retraining of fm_h384 `tf` (4 cell types × 5 seeds).
+  A 0.12 gap would not close.
+
+### Files
+- `scripts/pbmc/30_pbmc_tf_specificity.py`: own / swap / mean row / residual / ATAC strata and the TF-agnostic
+  rankers, in both spaces.
+- `docs/results/pbmc/tf_specificity.csv`: per dataset, LINGER and both local MeVD-GRN models.
+- `docs/results/pbmc/compile_summary.md`, `compile_per_dataset.tsv`: `scripts/pbmc/29` on the local root.
+  - Its `target_all` row says "2 seeds", but it mixes seed 42 (4 cell types) with seed 43 (one cell type).
+    Use the seed-42 numbers above.
+- LINGER outputs:
+  - Ada: `/share1/vishakkashyap.k/mevd_grn/pbmc/linger/` and `results/<ct>/unsupervised/none/linger/`;
+  - local copy: `~/.cache/pbmc/root`.
