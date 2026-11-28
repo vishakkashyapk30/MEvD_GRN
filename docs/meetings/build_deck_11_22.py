@@ -32,6 +32,9 @@ BLS = REPO / "docs/results/bear/matched_linger_per_seed.csv"
 LPS = pd.read_csv(BLS) if BLS.exists() else pd.DataFrame(columns=["gt", "method", "dataset", "seed"])
 LMETA = (pd.read_csv(REPO / "docs/results/bear/linger_rerun_meta.csv")
          if (REPO / "docs/results/bear/linger_rerun_meta.csv").exists() else pd.DataFrame())
+LBM = (pd.read_csv(REPO / "docs/results/bear/linger_rerun_bear_metric.csv")
+       if (REPO / "docs/results/bear/linger_rerun_bear_metric.csv").exists() else pd.DataFrame())
+PAPER_SHUF = pd.read_csv(REPO / "configs/bear/paper_numbers/bear_grn_modality_shuffle_tidy.csv")
 BCOLS = [("AUROC_inspace", "AUROC"), ("AUROC_perTF", "AUROC per TF"), ("AUROC_degmatched", "degree-matched"),
          ("AUROC_caliper", "caliper-matched"), ("AUROC_adjusted", "covariate-adjusted"),
          ("AUROC_aiyappa", "degree-corrected")]
@@ -140,6 +143,24 @@ def linger_table(col, gt="ChIP"):
     return "\n".join(out)
 
 
+def bear_metric_table():
+    """LINGER on BEAR-GRN's own metric (AUROC over the evaluable edges, no hub control): the paper's numbers next to
+    our scoring of the released network and of our re-runs."""
+    P = PAPER_SHUF[PAPER_SHUF["Method"] == "LINGER"]
+    pv = lambda ds, c: f3(float(P[(P["dataset"] == ds) & (P["condition"] == c)]["AUROC"].iloc[0])) \
+        if len(P[(P["dataset"] == ds) & (P["condition"] == c)]) else "–"
+    def ours(ds, m, sd):
+        x = LBM[(LBM["dataset"] == ds) & (LBM["method"] == m) & (LBM["seed"] == sd)] if len(LBM) else LBM
+        return float(x["AUROC"].iloc[0]) if len(x) else None
+    head = ("| Dataset | Seed | Paper: LINGER | Paper: ATAC shuffled across genes | Released, our scoring | "
+            "Re-run, full data | Re-run, ATAC peaks shuffled | Re-run, ATAC fully randomised |")
+    out = [head, "|" + "---|" * 8]
+    for ds, sd in linger_rows():
+        out.append(f"| {ds} | {sd} | {pv(ds, 'Original')} | {pv(ds, 'ATAC_Gene_Shuffle')} | {f3(ours(ds, 'LINGER', -1))} | "
+                   + " | ".join(f3(ours(ds, m, sd)) for m, _ in LINGER_COND[1:]) + " |")
+    return "\n".join(out)
+
+
 def lmean(m, col, gt="ChIP"):
     v = [lget(ds, sd, m, col, gt) for ds, sd in linger_rows(gt)]
     v = [x for x in v if x is not None]
@@ -212,7 +233,7 @@ Advisor meeting, follow-up on the feedback of 19 November 2026.
   {f3(bget('ChIP', 'mevd_fm_h384_hubmotif_seeds42to44', 'AUROC_caliper'))}, ATAC removed
   {f3(bget('ChIP', 'mevd_fm_h384_hubmotif_atacnone', 'AUROC_caliper'))}, ATAC shuffled
   {f3(bget('ChIP', 'mevd_fm_h384_hubmotif_atacshuffle', 'AUROC_caliper'))} (9 datasets, 3 seeds). LINGER re-run
-  (Macrophage_S1 two seeds, Macrophage_S2; mean of {len(linger_rows())} runs): full {f3(lmean('linger_rerun_full', 'AUROC_caliper'))}, peaks shuffled
+  ({', '.join(sorted({d for d, _ in linger_rows()}, key=LINGER_DS.index))}; mean of {len(linger_rows())} runs): full {f3(lmean('linger_rerun_full', 'AUROC_caliper'))}, peaks shuffled
   {f3(lmean('linger_rerun_peakshuffle', 'AUROC_caliper'))}, fully randomised {f3(lmean('linger_rerun_random', 'AUROC_caliper'))}. MeVD-GRN and scMultiomeGRN are also unchanged on
   the scMultiomeGRN benchmark.
 - **Simple models (item 4):** on BEAR-GRN ChIP a 20-parameter logistic regression on cell data reaches
@@ -271,12 +292,15 @@ MeVD-GRN, knockout ground truth:
 - LINGER (LingerGRN 1.110) re-run on BEAR-GRN's own input matrices with LINGER's bulk reference: full data, ATAC
   peaks shuffled (each peak takes another peak's cell profile: genomic location broken, cell structure kept) and ATAC
   fully randomised (every value permuted across peaks and cells: no ATAC information left).
-- Datasets: {', '.join(lds)} ({len(lr)} runs). LINGER's bulk reference is human only. K562 and iPS did not run: LINGER's
-  preprocessing stops with an error on both (K562: its peak coordinates are not found in LINGER's hg38 reference,
-  so the coordinates probably use another genome build; iPS: an error inside LINGER's code). Not investigated further.
-- Pseudo-labels: LINGER builds floor(sqrt(N)) + 1 metacells per cell label and its training needs >= 50. The
-  Macrophage datasets are one population of 474-528 cells (22-23 metacells), so their cells are split by k-means on
-  RNA PCA (no labels used) into 60-62 metacells.
+- Datasets: {', '.join(lds)} ({len(lr)} runs); LINGER's bulk reference is human only. Two input fixes: K562 peaks are
+  already named chr:start-end and include unplaced hg38 contigs (KI270xxx, dropped; LINGER's reference covers only
+  standard chromosomes), and iPS hit a LINGER bug (a loop variable left unset for chromosomes with fewer than 50 genes;
+  patched in a private copy, results unchanged elsewhere).
+- Pseudo-labels: LINGER builds floor(sqrt(N)) + 1 metacells per cell label and its training needs >= 50. iPS: a fixed
+  random 2,500 of its 5,711 cells give 51 metacells from one population, so LINGER runs there as published. Macrophage
+  and K562 are one population of 411-528 cells (21-23 metacells), so their cells are split by k-means on RNA PCA (no
+  labels used) into 60-62 metacells. The LINGER paper builds metacells per annotated cell type and reports no
+  significant change with SEACells metacells (Yuan & Duren, Nat Biotechnol 2025).
 - Seeds: LINGER fixes its training seed at 42. Seed s > 0 changes the k-means split, the metacell draw, the ATAC
   permutation and LINGER's training seed (42 + s).
 
@@ -290,7 +314,13 @@ AUROC (no hub control), ChIP-seq ground truth:
 
 Covariate-adjusted AUROC, ChIP-seq ground truth:
 
-{linger_table('AUROC_adjusted')}""")
+{linger_table('AUROC_adjusted')}
+
+BEAR-GRN's own metric (AUROC over the edges a method outputs that fall in the ground-truth universe; no hub control),
+ChIP-seq ground truth. Our metric port reproduces the paper's released-network numbers to within 0.005; the paper's
+ATAC-shuffle runs are scored on about 5% as many edges as its unshuffled run:
+
+{bear_metric_table()}""")
 
     S.append(f"""## 7. How much ATAC adds on the scMultiomeGRN benchmark (item 3)
 
@@ -431,10 +461,11 @@ Knockout ground truth:
 - scMultiomeGRN (official code) is unchanged with its ATAC features shuffled ({o(d14.SMG, 'test_aupr')} vs
   {o('official_scmultiomegrn_atac_shuffle', 'test_aupr')} AUPR), although that benchmark's ground truth is built from
   ATAC peaks.
-- LINGER re-run (Macrophage_S1 with two seeds and Macrophage_S2, slide 6; K562 and iPS failed inside LINGER's
-  preprocessing), caliper-matched AUROC, mean over the {len(linger_rows())} runs: full {f3(lmean('linger_rerun_full', 'AUROC_caliper'))},
+- LINGER re-run ({', '.join(sorted({d for d, _ in linger_rows()}, key=LINGER_DS.index))}, slide 6),
+  caliper-matched AUROC, mean over the {len(linger_rows())} runs: full {f3(lmean('linger_rerun_full', 'AUROC_caliper'))},
   peaks shuffled {f3(lmean('linger_rerun_peakshuffle', 'AUROC_caliper'))}, fully randomised
-  {f3(lmean('linger_rerun_random', 'AUROC_caliper'))}: no loss without ATAC on any of the runs (two datasets).
+  {f3(lmean('linger_rerun_random', 'AUROC_caliper'))}: no loss without ATAC under hub control. On BEAR-GRN's own metric
+  (no hub control) the full-data runs are slightly ahead on the Macrophage datasets, so that difference is a hub effect.
 
 **Label-free, non-GNN models (item 5)**
 - DeepSEM, RegDiffusion and the ridge Gaussian graphical model score

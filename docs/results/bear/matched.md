@@ -29,16 +29,16 @@ Mean over seeds within a dataset, then over datasets. Pairs a method does not ou
 | MLP (32 units), all features | 9 | 0.575 | 0.700 | 0.528 | 0.534 | 0.577 | 0.553 | 0.574 |
 | logistic regression, all features | 9 | 0.576 | 0.717 | 0.526 | 0.534 | 0.600 | 0.568 | 0.576 |
 | gradient boosting, all features | 9 | 0.581 | 0.701 | 0.528 | 0.531 | 0.583 | 0.559 | 0.582 |
-| LINGER re-run, ATAC peaks shuffled | 2 | 0.498 | 0.537 | 0.552 | 0.529 | 0.543 | 0.542 | 0.557 |
-| LINGER re-run, ATAC fully randomised | 2 | 0.494 | 0.536 | 0.550 | 0.528 | 0.541 | 0.542 | 0.559 |
 | In-degree rule, all label files (script 25 check; = covariate) | 6 | 0.611 | 0.727 | 0.511 | 0.527 | 0.615 | 0.523 | 0.599 |
-| LINGER re-run, full data | 2 | 0.503 | 0.538 | 0.557 | 0.527 | 0.539 | 0.539 | 0.563 |
 | MeVD-GRN, ATAC features zeroed (old ablation) | 3 | 0.584 | 0.685 | 0.523 | 0.525 | 0.553 | 0.543 | 0.556 |
 | In-degree | 9 | 0.610 | 0.717 | 0.516 | 0.525 | 0.578 | 0.532 | 0.580 |
 | MeVD-GRN | 9 | 0.576 | 0.662 | 0.523 | 0.524 | 0.547 | 0.537 | 0.553 |
 | MeVD-GRN, seeds 42-44 only (the seeds of the ATAC and negative-sampling runs) | 9 | 0.578 | 0.663 | 0.521 | 0.523 | 0.545 | 0.536 | 0.554 |
 | MeVD-GRN, ATAC shuffled across genes | 9 | 0.574 | 0.664 | 0.521 | 0.522 | 0.545 | 0.535 | 0.551 |
 | MeVD-GRN, ATAC removed (all routes) | 9 | 0.571 | 0.663 | 0.521 | 0.521 | 0.544 | 0.535 | 0.547 |
+| LINGER re-run, ATAC peaks shuffled | 3 | 0.500 | 0.526 | 0.536 | 0.520 | 0.529 | 0.529 | 0.544 |
+| LINGER re-run, ATAC fully randomised | 3 | 0.498 | 0.526 | 0.535 | 0.520 | 0.529 | 0.531 | 0.546 |
+| LINGER re-run, full data | 3 | 0.502 | 0.527 | 0.540 | 0.518 | 0.526 | 0.527 | 0.548 |
 | DeepSEM (label-free) | 9 | 0.514 | 0.526 | 0.531 | 0.511 | 0.511 | 0.511 | 0.513 |
 | RegDiffusion (label-free) | 9 | 0.505 | 0.510 | 0.520 | 0.511 | 0.511 | 0.511 | 0.507 |
 | Gaussian mixture classifier, all features | 9 | 0.470 | 0.482 | 0.509 | 0.511 | 0.519 | 0.517 | 0.496 |

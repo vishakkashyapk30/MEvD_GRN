@@ -8,3 +8,6 @@ Macrophage_S1,random,1,474,7,60,2.35
 Macrophage_S2,full,0,528,8,61,1.9
 Macrophage_S2,peakshuffle,0,528,8,61,1.41
 Macrophage_S2,random,0,528,8,61,2.01
+iPS,full,0,2500,1,51,0.88
+iPS,peakshuffle,0,2500,1,51,0.84
+iPS,random,0,2500,1,51,0.85

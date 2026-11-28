@@ -19,8 +19,8 @@ Advisor meeting, follow-up on the feedback of 19 November 2026.
   0.523, ATAC removed
   0.521, ATAC shuffled
   0.522 (9 datasets, 3 seeds). LINGER re-run
-  (Macrophage_S1 two seeds, Macrophage_S2; mean of 3 runs): full 0.527, peaks shuffled
-  0.529, fully randomised 0.528. MeVD-GRN and scMultiomeGRN are also unchanged on
+  (Macrophage_S1, Macrophage_S2, iPS; mean of 4 runs): full 0.520, peaks shuffled
+  0.522, fully randomised 0.522. MeVD-GRN and scMultiomeGRN are also unchanged on
   the scMultiomeGRN benchmark.
 - **Simple models (item 4):** on BEAR-GRN ChIP a 20-parameter logistic regression on cell data reaches
   0.561 caliper-matched AUROC (MeVD-GRN
@@ -114,12 +114,15 @@ MeVD-GRN, knockout ground truth:
 - LINGER (LingerGRN 1.110) re-run on BEAR-GRN's own input matrices with LINGER's bulk reference: full data, ATAC
   peaks shuffled (each peak takes another peak's cell profile: genomic location broken, cell structure kept) and ATAC
   fully randomised (every value permuted across peaks and cells: no ATAC information left).
-- Datasets: Macrophage_S1, Macrophage_S2 (3 runs). LINGER's bulk reference is human only. K562 and iPS did not run: LINGER's
-  preprocessing stops with an error on both (K562: its peak coordinates are not found in LINGER's hg38 reference,
-  so the coordinates probably use another genome build; iPS: an error inside LINGER's code). Not investigated further.
-- Pseudo-labels: LINGER builds floor(sqrt(N)) + 1 metacells per cell label and its training needs >= 50. The
-  Macrophage datasets are one population of 474-528 cells (22-23 metacells), so their cells are split by k-means on
-  RNA PCA (no labels used) into 60-62 metacells.
+- Datasets: Macrophage_S1, Macrophage_S2, iPS (4 runs); LINGER's bulk reference is human only. Two input fixes: K562 peaks are
+  already named chr:start-end and include unplaced hg38 contigs (KI270xxx, dropped; LINGER's reference covers only
+  standard chromosomes), and iPS hit a LINGER bug (a loop variable left unset for chromosomes with fewer than 50 genes;
+  patched in a private copy, results unchanged elsewhere).
+- Pseudo-labels: LINGER builds floor(sqrt(N)) + 1 metacells per cell label and its training needs >= 50. iPS: a fixed
+  random 2,500 of its 5,711 cells give 51 metacells from one population, so LINGER runs there as published. Macrophage
+  and K562 are one population of 411-528 cells (21-23 metacells), so their cells are split by k-means on RNA PCA (no
+  labels used) into 60-62 metacells. The LINGER paper builds metacells per annotated cell type and reports no
+  significant change with SEACells metacells (Yuan & Duren, Nat Biotechnol 2025).
 - Seeds: LINGER fixes its training seed at 42. Seed s > 0 changes the k-means split, the metacell draw, the ATAC
   permutation and LINGER's training seed (42 + s).
 
@@ -130,7 +133,8 @@ Caliper-matched AUROC, ChIP-seq ground truth:
 | Macrophage_S1 | 0 | 474 cells, k-means k = 9, 62 metacells | 0.519 | 0.525 | 0.529 | 0.529 |
 | Macrophage_S1 | 1 | 474 cells, k-means k = 7, 60 metacells | 0.519 | 0.529 | 0.531 | 0.527 |
 | Macrophage_S2 | 0 | 528 cells, k-means k = 8, 61 metacells | 0.521 | 0.526 | 0.529 | 0.527 |
-| **Mean over the 3 runs** | | | 0.520 | 0.527 | 0.529 | 0.528 |
+| iPS | 0 | 2500 cells, one population, 51 metacells | 0.502 | 0.501 | 0.502 | 0.503 |
+| **Mean over the 4 runs** | | | 0.515 | 0.520 | 0.522 | 0.522 |
 
 AUROC (no hub control), ChIP-seq ground truth:
 
@@ -139,7 +143,8 @@ AUROC (no hub control), ChIP-seq ground truth:
 | Macrophage_S1 | 0 | 474 cells, k-means k = 9, 62 metacells | 0.510 | 0.487 | 0.491 | 0.488 |
 | Macrophage_S1 | 1 | 474 cells, k-means k = 7, 60 metacells | 0.510 | 0.503 | 0.494 | 0.495 |
 | Macrophage_S2 | 0 | 528 cells, k-means k = 8, 61 metacells | 0.508 | 0.510 | 0.504 | 0.497 |
-| **Mean over the 3 runs** | | | 0.509 | 0.500 | 0.496 | 0.493 |
+| iPS | 0 | 2500 cells, one population, 51 metacells | 0.503 | 0.502 | 0.503 | 0.504 |
+| **Mean over the 4 runs** | | | 0.508 | 0.500 | 0.498 | 0.496 |
 
 Covariate-adjusted AUROC, ChIP-seq ground truth:
 
@@ -148,7 +153,19 @@ Covariate-adjusted AUROC, ChIP-seq ground truth:
 | Macrophage_S1 | 0 | 474 cells, k-means k = 9, 62 metacells | 0.523 | 0.537 | 0.544 | 0.545 |
 | Macrophage_S1 | 1 | 474 cells, k-means k = 7, 60 metacells | 0.523 | 0.544 | 0.546 | 0.542 |
 | Macrophage_S2 | 0 | 528 cells, k-means k = 8, 61 metacells | 0.524 | 0.538 | 0.540 | 0.540 |
-| **Mean over the 3 runs** | | | 0.524 | 0.540 | 0.543 | 0.542 |
+| iPS | 0 | 2500 cells, one population, 51 metacells | 0.505 | 0.502 | 0.503 | 0.508 |
+| **Mean over the 4 runs** | | | 0.519 | 0.530 | 0.533 | 0.534 |
+
+BEAR-GRN's own metric (AUROC over the edges a method outputs that fall in the ground-truth universe; no hub control),
+ChIP-seq ground truth. Our metric port reproduces the paper's released-network numbers to within 0.005; the paper's
+ATAC-shuffle runs are scored on about 5% as many edges as its unshuffled run:
+
+| Dataset | Seed | Paper: LINGER | Paper: ATAC shuffled across genes | Released, our scoring | Re-run, full data | Re-run, ATAC peaks shuffled | Re-run, ATAC fully randomised |
+|---|---|---|---|---|---|---|---|
+| Macrophage_S1 | 0 | 0.596 | 0.466 | 0.597 | 0.523 | 0.538 | 0.529 |
+| Macrophage_S1 | 1 | 0.596 | 0.466 | 0.597 | 0.573 | 0.543 | 0.549 |
+| Macrophage_S2 | 0 | 0.547 | 0.551 | 0.546 | 0.557 | 0.538 | 0.513 |
+| iPS | 0 | 0.501 | 0.495 | 0.496 | 0.483 | 0.492 | 0.508 |
 
 ## 7. How much ATAC adds on the scMultiomeGRN benchmark (item 3)
 
@@ -412,10 +429,11 @@ Knockout ground truth:
 - scMultiomeGRN (official code) is unchanged with its ATAC features shuffled (0.919 vs
   0.918 AUPR), although that benchmark's ground truth is built from
   ATAC peaks.
-- LINGER re-run (Macrophage_S1 with two seeds and Macrophage_S2, slide 6; K562 and iPS failed inside LINGER's
-  preprocessing), caliper-matched AUROC, mean over the 3 runs: full 0.527,
-  peaks shuffled 0.529, fully randomised
-  0.528: no loss without ATAC on any of the runs (two datasets).
+- LINGER re-run (Macrophage_S1, Macrophage_S2, iPS, slide 6),
+  caliper-matched AUROC, mean over the 4 runs: full 0.520,
+  peaks shuffled 0.522, fully randomised
+  0.522: no loss without ATAC under hub control. On BEAR-GRN's own metric
+  (no hub control) the full-data runs are slightly ahead on the Macrophage datasets, so that difference is a hub effect.
 
 **Label-free, non-GNN models (item 5)**
 - DeepSEM, RegDiffusion and the ridge Gaussian graphical model score
