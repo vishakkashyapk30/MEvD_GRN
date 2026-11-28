@@ -44,7 +44,7 @@ cd "$REPO"
 LP=$(python -c "import LingerGRN, os; print(os.path.dirname(LingerGRN.__path__[0]))")
 mkdir -p "$SCR/pkgs" && cp -r "$LP/LingerGRN" "$SCR/pkgs/"
 sed -i 's/^    ii=ii+1$/    ii=times/' "$SCR/pkgs/LingerGRN/LL_net.py"
-grep -q "^    ii=times$" "$SCR/pkgs/LingerGRN/LL_net.py" || { echo "LINGER patch failed"; exit 1; }
+! grep -q "^    ii=ii+1$" "$SCR/pkgs/LingerGRN/LL_net.py" || { echo "LINGER patch failed"; exit 1; }
 export PYTHONPATH="$SCR/pkgs${PYTHONPATH:+:$PYTHONPATH}"
 # LINGER sizes its worker pools from the NODE's free RAM (5 GB per worker) and SLURM_CPUS_PER_TASK, not from the job's
 # memory limit: 8 workers OOM-killed a 27 GB job (93598). Cap the workers and run the conditions one after another,
