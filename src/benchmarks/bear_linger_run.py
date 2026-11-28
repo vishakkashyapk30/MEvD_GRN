@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import os
 import time
 from pathlib import Path
@@ -42,6 +43,16 @@ def build_adata(rna_csv: str, atac_csv: str, mode: str, seed: int = 0, max_cells
         cells = [c for i, c in enumerate(cells) if i in keep]
     A = pd.read_csv(atac_csv, index_col=0, usecols=[0] + [1 + list(a_cols).index(c) for c in cells])
     R, A = R[cells], A[cells]
+    # LINGER wants chr:start-end. BEAR-GRN uses chr-start-end (Macrophage, iPS, mESC) or already chr:start-end (K562).
+    # Peaks on unplaced/alt contigs (K562: KI270728.1:..., no "chr") are dropped: LINGER's reference covers only the
+    # standard chromosomes. Dropped before any ATAC perturbation; datasets without such peaks are unchanged.
+    peaks = [re.sub(r"^(chr[^:-]+)[:-](\d+)-(\d+)$", r"\1:\2-\3", p) for p in A.index.astype(str)]
+    ok = np.array([bool(re.match(r"^chr[^:-]+:\d+-\d+$", p)) for p in peaks])
+    if not ok.all():
+        print(f"[build_adata] dropped {int((~ok).sum())} peaks on non-chr contigs, e.g. "
+              f"{[p for p, k in zip(peaks, ok) if not k][:3]}", flush=True)
+    A = A[ok]
+    peaks = [p for p, k in zip(peaks, ok) if k]
     M = A.to_numpy(dtype=np.float32)
     rng = np.random.default_rng(seed)
     if mode == "peakshuffle":
@@ -50,7 +61,6 @@ def build_adata(rna_csv: str, atac_csv: str, mode: str, seed: int = 0, max_cells
         M = rng.permutation(M.reshape(-1)).reshape(M.shape)
     elif mode != "full":
         raise ValueError(mode)
-    peaks = [p.replace("-", ":", 1) for p in A.index.astype(str)]       # chr1-10112-10254 -> chr1:10112-10254
     a_rna = anndata.AnnData(X=sp.csc_matrix(R.to_numpy(dtype=np.float32).T))
     a_rna.var_names = R.index.astype(str)
     a_rna.var["gene_ids"] = a_rna.var_names
