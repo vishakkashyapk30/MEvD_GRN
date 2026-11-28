@@ -1,0 +1,29 @@
+# BEAR-GRN units: MeVD-GRN with same-TF negatives and the within-TF ranking (BPR) loss
+# (configs/bear/mevd_fm_h384_hubmotif_sametf_bpr.yaml), seeds 42-44. 2026-11-28.
+iPS fm_h384_hubmotif_sametf_bpr 42
+K562 fm_h384_hubmotif_sametf_bpr 42
+mESC_E7.5_rep1 fm_h384_hubmotif_sametf_bpr 42
+mESC_E7.5_rep2 fm_h384_hubmotif_sametf_bpr 42
+mESC_E8.5_rep1 fm_h384_hubmotif_sametf_bpr 42
+mESC_E8.5_rep2 fm_h384_hubmotif_sametf_bpr 42
+Naive_mESC fm_h384_hubmotif_sametf_bpr 42
+Macrophage_S1 fm_h384_hubmotif_sametf_bpr 42
+Macrophage_S2 fm_h384_hubmotif_sametf_bpr 42
+iPS fm_h384_hubmotif_sametf_bpr 43
+K562 fm_h384_hubmotif_sametf_bpr 43
+mESC_E7.5_rep1 fm_h384_hubmotif_sametf_bpr 43
+mESC_E7.5_rep2 fm_h384_hubmotif_sametf_bpr 43
+mESC_E8.5_rep1 fm_h384_hubmotif_sametf_bpr 43
+mESC_E8.5_rep2 fm_h384_hubmotif_sametf_bpr 43
+Naive_mESC fm_h384_hubmotif_sametf_bpr 43
+Macrophage_S1 fm_h384_hubmotif_sametf_bpr 43
+Macrophage_S2 fm_h384_hubmotif_sametf_bpr 43
+iPS fm_h384_hubmotif_sametf_bpr 44
+K562 fm_h384_hubmotif_sametf_bpr 44
+mESC_E7.5_rep1 fm_h384_hubmotif_sametf_bpr 44
+mESC_E7.5_rep2 fm_h384_hubmotif_sametf_bpr 44
+mESC_E8.5_rep1 fm_h384_hubmotif_sametf_bpr 44
+mESC_E8.5_rep2 fm_h384_hubmotif_sametf_bpr 44
+Naive_mESC fm_h384_hubmotif_sametf_bpr 44
+Macrophage_S1 fm_h384_hubmotif_sametf_bpr 44
+Macrophage_S2 fm_h384_hubmotif_sametf_bpr 44
