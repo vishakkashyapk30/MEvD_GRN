@@ -29,6 +29,7 @@ Mean over seeds within a dataset, then over datasets. Pairs a method does not ou
 | MeVD-GRN | 5 | 0.531 | 0.524 | 0.608 | 0.501 | 0.503 | 0.503 | 0.510 |
 | In-degree rule, knockout labels only | 5 | 0.682 | 0.773 | 0.500 | 0.500 | 0.507 | 0.514 | 0.500 |
 | MeVD-GRN, same-TF training negatives (simple models' rule) | 5 | 0.527 | 0.496 | 0.639 | 0.500 | 0.502 | 0.502 | 0.516 |
+| MeVD-GRN, same-TF negatives + within-TF ranking loss | 5 | 0.516 | 0.487 | 0.642 | 0.497 | 0.499 | 0.499 | 0.514 |
 | RegDiffusion (label-free) | 5 | 0.489 | 0.487 | 0.484 | 0.496 | 0.496 | 0.496 | 0.497 |
 | In-degree | 5 | 0.446 | 0.425 | 0.618 | 0.477 | 0.478 | 0.476 | 0.479 |
 | LDA, cell data only | 5 | 0.377 | 0.334 | 0.534 | 0.471 | 0.467 | 0.465 | 0.467 |

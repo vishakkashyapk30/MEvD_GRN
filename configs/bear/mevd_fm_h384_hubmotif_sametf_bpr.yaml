@@ -1,0 +1,7 @@
+# Within-TF ranking loss (2026-11-28, next steps after the 15-22 Nov deck): the same-TF-negative model
+# (mevd_fm_h384_hubmotif_sametf.yaml) trained with a pairwise BPR loss per TF instead of pooled binary cross-entropy:
+# each training link (t, g) is paired with neg_ratio non-links (t, g') of the same TF, loss = softplus(-(s(t,g) - s(t,g'))).
+# Matches what the hub-controlled tests score (ranking of genes within a TF). Validation / early stopping unchanged.
+inherit: mevd_fm_h384_hubmotif_sametf.yaml
+training:
+  loss_type: bpr_tf

@@ -145,6 +145,47 @@ class MEvDTrainer:
                               self.tcfg["focal_gamma"], sample_w)
         return bce_weighted_loss(logits, labels, pos_weight=pos_weight, sample_weight=sample_w)
 
+    # ------------------------------------------------------------------ within-TF ranking loss
+    def _same_tf_negatives(self, pos: torch.Tensor, k: int):
+        """For each positive (t, g): k negatives (t, g') of the SAME TF drawn uniformly from the (restricted) training
+        negative pool. Positives whose TF has no pool negative are dropped. Returns (pos (2, m), neg (2, m, k))."""
+        pool = self.data.negative_pool
+        order = torch.argsort(pool[0], stable=True)
+        pool = pool[:, order]
+        n = int(max(int(pool[0].max()) if pool.shape[1] else 0, int(pos[0].max()) if pos.shape[1] else 0)) + 1
+        cnt = torch.bincount(pool[0], minlength=n)
+        start = torch.cumsum(cnt, 0) - cnt
+        c = cnt[pos[0]]
+        keep = c > 0
+        pos = pos[:, keep]
+        c, st = c[keep], start[pos[0]]
+        r = (torch.rand((pos.shape[1], k), generator=self.gen) * c[:, None]).long().clamp_max(c[:, None] - 1)
+        idx = st[:, None] + r
+        neg = torch.stack([pool[0][idx], pool[1][idx]])          # (2, m, k)
+        return pos, neg
+
+    def _train_epoch_bpr_tf(self, stage, train_pos, opt, params, bs, clip):
+        """Pairwise within-TF ranking (BPR, Rendle et al. 2009): loss = mean softplus(-(s(t,g) - s(t,g')))."""
+        k = max(int(stage.neg_ratio), 1)
+        pos, neg = self._same_tf_negatives(train_pos, k)
+        perm = torch.randperm(pos.shape[1], generator=self.gen)
+        pos, neg = pos[:, perm].to(self.device), neg[:, perm].to(self.device)
+        total, nb = 0.0, 0
+        bsp = max(bs // (k + 1), 1)                               # same number of scored pairs per step as BCE
+        for start in range(0, pos.shape[1], bsp):
+            b = slice(start, start + bsp)
+            emb = self._encode()
+            lp = self._decode(emb, pos[0, b], pos[1, b])
+            nn_ = neg[:, b].reshape(2, -1)
+            ln = self._decode(emb, nn_[0], nn_[1]).view(-1, k)
+            loss = torch.nn.functional.softplus(-(lp[:, None] - ln)).mean()
+            opt.zero_grad()
+            loss.backward()
+            torch.nn.utils.clip_grad_norm_(params, clip)
+            opt.step()
+            total += float(loss.item()); nb += 1
+        return total / max(nb, 1), pos.shape[1]
+
     # ------------------------------------------------------------------ stage
     def train_stage(self, stage: CurriculumStage, splits: dict,
                     replay: Optional[List[torch.Tensor]] = None) -> dict:
@@ -167,6 +208,29 @@ class MEvDTrainer:
         hist = []
         for epoch in range(1, stage.n_epochs + 1):
             self.model.train()
+            if self.tcfg.get("loss_type") == "bpr_tf":
+                avg_loss, n_pairs = self._train_epoch_bpr_tf(stage, splits["train"]["pos"], opt, params, bs, clip)
+                if epoch == 1:
+                    print(f"  [{stage.name}] within-TF ranking loss: {n_pairs} positives x {stage.neg_ratio} same-TF "
+                          f"negatives", flush=True)
+                sched.step()
+                rec = {"epoch": epoch, "train_loss": avg_loss}
+                if epoch % eval_every == 0 or epoch == stage.n_epochs:
+                    val = self.evaluate_split(splits["val"])
+                    rec.update({f"val_{k}": v for k, v in val.items()})
+                    print(f"  [{stage.name}] epoch {epoch:3d} loss={avg_loss:.4f} "
+                          f"val_aupr={val['aupr']:.4f} val_auroc={val['auroc']:.4f}", flush=True)
+                    if val["aupr"] > best_aupr:
+                        best_aupr, bad_checks = val["aupr"], 0
+                        self.save_checkpoint(best_path, best_aupr)
+                    else:
+                        bad_checks += 1
+                        if bad_checks >= patience:
+                            print(f"  [{stage.name}] early stop at epoch {epoch}", flush=True)
+                            hist.append(rec)
+                            break
+                hist.append(rec)
+                continue
             edges, labels, sw = self._build_train_edges(stage, splits["train"]["pos"], replay)
             perm = torch.randperm(edges.shape[1], generator=self.gen)
             edges, labels, sw = edges[:, perm], labels[perm], sw[perm]
