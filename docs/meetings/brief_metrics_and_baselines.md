@@ -51,7 +51,7 @@ Companion to `presentation_18th_oct_14th_nov.md`. Every definition below is what
 9. [Added for the 21 Nov meeting](#s7)
    - [7.1 Where the hub-controlled tests come from](#s7-1) · [7.2 Degree-controlled tests on BEAR-GRN](#s7-2)
    - [7.3 Simple and Gaussian models on BEAR-GRN](#s7-3) · [7.4 Parameter ladder](#s7-4) ·
-     [7.5 Label-free models](#s7-5) · [7.6 ATAC conditions](#s7-6) · [7.7 Same-TF negatives](#s7-7)
+     [7.5 Label-free models](#s7-5) · [7.6 ATAC conditions](#s7-6) · [7.7 Same-TF negatives](#s7-7) · [7.8 Within-TF ranking loss](#s7-8) · [7.9 Confidence intervals](#s7-9)
 
 ---
 
@@ -798,3 +798,44 @@ Toy: 1,000 genes, $n$ = 300. TF A has 100 links, TF B has 50 links.
 | Same-TF | exactly 200, targets uniform among A's 900 non-links | exactly 100 |
 
 The matched tests compare genes within one TF, so the same-TF rule trains the model on the ranking that is scored.
+
+<a id="s7-8"></a>
+### 7.8 MeVD-GRN with a within-TF ranking loss (`loss_type: bpr_tf`, `src/training/trainer.py`)
+
+Built on the same-TF negatives of 7.7; only the training loss changes. For each training link $(t, g)$, $k = 2$
+non-links $(t, g'_1), (t, g'_2)$ of the **same TF** are drawn from the training negative pool, and
+
+$$\mathcal{L} = \frac{1}{k\,|\mathcal{P}|}\sum_{(t,g)\in\mathcal{P}} \sum_{j=1}^{k} \log\!\left(1 + e^{-(s(t,g) - s(t,g'_j))}\right)$$
+
+($s$ = the model's logit, $\mathcal{P}$ = training links in the batch). This is the BPR loss (Rendle et al., UAI 2009)
+restricted to pairs of one TF. Binary cross-entropy asks every link to score high in absolute terms, which a model can
+satisfy by learning which targets are hubs; the ranking loss only asks a link to beat its own TF's non-links, which is
+what the caliper test scores. Validation (AUPR) and early stopping are unchanged; TFs with no non-link in the pool are
+skipped.
+
+Toy: TF A has link $g_1$ (score 2.0) and non-links $g_2$ (1.5), $g_3$ (2.5). Pair $(g_1, g_2)$: margin $+0.5$, loss
+$\log(1 + e^{-0.5}) = 0.47$; pair $(g_1, g_3)$: margin $-0.5$, loss $0.97$. Only the order within TF A matters; adding
+the same constant to every score of A changes nothing.
+
+<a id="s7-9"></a>
+### 7.9 Confidence intervals and paired tests (`scripts/bear/29_bear_bootstrap.py`)
+
+Two hub-controlled statistics split exactly into per-TF sums, so a bootstrap over TFs is exact and fast:
+
+- caliper pair win rate $= \sum_t W_t / \sum_t N_t$, with $W_t$ = links of TF $t$ that score above their caliper-matched
+  non-link (ties $\tfrac12$), $N_t$ = matched pairs of $t$;
+- covariate-adjusted AUROC $= \sum_t A_t / \sum_t n_t$, with $A_t = \sum_{c \in t} n_c \cdot \mathrm{AUROC}_c$ over the
+  TF $\times$ in-degree cells $c$ of TF $t$ and $n_t$ = links of $t$ in scorable cells.
+
+Procedure: within each dataset, resample its TFs with replacement $B = 2{,}000$ times; recompute the statistic per
+dataset, then average over datasets (as in the tables). The TF is the resampling unit because folds hold out TFs and
+the links of one TF are not independent. Every method sees the **same** resamples, so a difference $A - B$ is
+computed on each resample (paired). Seeds of a method are averaged inside each TF first. 95% CI = 2.5th and 97.5th
+percentiles; two-sided $p = 2\min\{P(\Delta \le 0), P(\Delta \ge 0)\}$ over resamples.
+
+Check: the point estimates equal the matched-table values (e.g. Macrophage_S2, in-degree caliper pair win 0.527 vs
+0.5271 in the table).
+
+Results: `docs/results/bear/bootstrap.{md,csv}`, `bootstrap_pairs.csv`; KO with the knockout-label covariate in
+`bootstrap_kocov.*`. The deck quotes them as "difference [95% CI], p".
+

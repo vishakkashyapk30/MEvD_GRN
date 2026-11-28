@@ -32,6 +32,15 @@ BLS = REPO / "docs/results/bear/matched_linger_per_seed.csv"
 LPS = pd.read_csv(BLS) if BLS.exists() else pd.DataFrame(columns=["gt", "method", "dataset", "seed"])
 LMETA = (pd.read_csv(REPO / "docs/results/bear/linger_rerun_meta.csv")
          if (REPO / "docs/results/bear/linger_rerun_meta.csv").exists() else pd.DataFrame())
+LBM = (pd.read_csv(REPO / "docs/results/bear/linger_rerun_bear_metric.csv")
+       if (REPO / "docs/results/bear/linger_rerun_bear_metric.csv").exists() else pd.DataFrame())
+PAPER_SHUF = pd.read_csv(REPO / "configs/bear/paper_numbers/bear_grn_modality_shuffle_tidy.csv")
+_bp = REPO / "docs/results/bear/bootstrap_pairs.csv"
+_bpk = REPO / "docs/results/bear/bootstrap_kocov_pairs.csv"
+BOOT = pd.read_csv(_bp) if _bp.exists() else pd.DataFrame(columns=["gt", "A", "B", "statistic"])
+BOOTK = pd.read_csv(_bpk) if _bpk.exists() else pd.DataFrame(columns=["gt", "A", "B", "statistic"])
+_be = REPO / "docs/results/bear/bootstrap.csv"
+BOOTE = pd.read_csv(_be) if _be.exists() else pd.DataFrame(columns=["gt", "method", "statistic"])
 BCOLS = [("AUROC_inspace", "AUROC"), ("AUROC_perTF", "AUROC per TF"), ("AUROC_degmatched", "degree-matched"),
          ("AUROC_caliper", "caliper-matched"), ("AUROC_adjusted", "covariate-adjusted"),
          ("AUROC_aiyappa", "degree-corrected")]
@@ -39,6 +48,30 @@ BCOLS = [("AUROC_inspace", "AUROC"), ("AUROC_perTF", "AUROC per TF"), ("AUROC_de
 
 def f3(x):
     return "pending" if x is None or x != x else f"{x:.3f}"
+
+
+def bdiff(gt, A, B, stat="caliper_pairwin", D=None):
+    """paired TF-bootstrap difference A - B: '+0.010 [+0.004, +0.016], p = 0.002'."""
+    D = BOOT if D is None else D
+    r = D[(D["gt"] == gt) & (D["A"] == A) & (D["B"] == B) & (D["statistic"] == stat)]
+    if r.empty:
+        return "pending"
+    r = r.iloc[0]
+    p = "p < 0.001" if r.p_two_sided < 0.001 else f"p = {r.p_two_sided:.3f}"
+    return f"{r['diff']:+.3f} [{r.ci_low:+.3f}, {r.ci_high:+.3f}], {p}"
+
+
+def bci(gt, m, stat="caliper_pairwin"):
+    r = BOOTE[(BOOTE["gt"] == gt) & (BOOTE["method"] == m) & (BOOTE["statistic"] == stat)]
+    return "pending" if r.empty else f"{r.iloc[0].estimate:.3f} [{r.iloc[0].ci_low:.3f}, {r.iloc[0].ci_high:.3f}]"
+
+
+def boot_table(gt, pairs, D=None):
+    lines = ["| A | B | Caliper pair win rate, A - B [95% CI], p | Covariate-adjusted AUROC, A - B [95% CI], p |",
+             "|---|---|---|---|"]
+    for a, b, la, lb in pairs:
+        lines.append(f"| {la} | {lb} | {bdiff(gt, a, b, 'caliper_pairwin', D)} | {bdiff(gt, a, b, 'adjusted_auroc', D)} |")
+    return "\n".join(lines)
 
 
 def bget(gt, m, col, D=None):
@@ -90,6 +123,7 @@ LINGER_DS = ["Macrophage_S1", "Macrophage_S2", "K562", "iPS"]
 NEG = [("baseline_indegree", "In-degree (training TFs' links)"),
        ("mevd_fm_h384_hubmotif_seeds42to44", "MeVD-GRN, degree-matched negatives (headline)"),
        ("mevd_fm_h384_hubmotif_sametf", "MeVD-GRN, same-TF negatives"),
+       ("mevd_fm_h384_hubmotif_sametf_bpr", "MeVD-GRN, same-TF negatives + within-TF ranking loss"),
        ("simple_lr_data", "Logistic regression, cell data only (20 parameters; same-TF negatives)"),
        ("simple_lda_data", "LDA, cell data only (same-TF negatives)")]
 
@@ -137,6 +171,24 @@ def linger_table(col, gt="ChIP"):
     if rows:
         out.append(f"| **Mean over the {len(rows)} runs** | | | " +
                    " | ".join(f3(sum(a) / len(a)) if a else "–" for a in acc.values()) + " |")
+    return "\n".join(out)
+
+
+def bear_metric_table():
+    """LINGER on BEAR-GRN's own metric (AUROC over the evaluable edges, no hub control): the paper's numbers next to
+    our scoring of the released network and of our re-runs."""
+    P = PAPER_SHUF[PAPER_SHUF["Method"] == "LINGER"]
+    pv = lambda ds, c: f3(float(P[(P["dataset"] == ds) & (P["condition"] == c)]["AUROC"].iloc[0])) \
+        if len(P[(P["dataset"] == ds) & (P["condition"] == c)]) else "–"
+    def ours(ds, m, sd):
+        x = LBM[(LBM["dataset"] == ds) & (LBM["method"] == m) & (LBM["seed"] == sd)] if len(LBM) else LBM
+        return float(x["AUROC"].iloc[0]) if len(x) else None
+    head = ("| Dataset | Seed | Paper: LINGER | Paper: RNA and ATAC both shuffled (its near-null baseline) | Released, our scoring | "
+            "Re-run, full data | Re-run, ATAC peaks shuffled | Re-run, ATAC fully randomised |")
+    out = [head, "|" + "---|" * 8]
+    for ds, sd in linger_rows():
+        out.append(f"| {ds} | {sd} | {pv(ds, 'Original')} | {pv(ds, 'ATAC_Gene_Shuffle')} | {f3(ours(ds, 'LINGER', -1))} | "
+                   + " | ".join(f3(ours(ds, m, sd)) for m, _ in LINGER_COND[1:]) + " |")
     return "\n".join(out)
 
 
@@ -212,7 +264,7 @@ Advisor meeting, follow-up on the feedback of 19 November 2026.
   {f3(bget('ChIP', 'mevd_fm_h384_hubmotif_seeds42to44', 'AUROC_caliper'))}, ATAC removed
   {f3(bget('ChIP', 'mevd_fm_h384_hubmotif_atacnone', 'AUROC_caliper'))}, ATAC shuffled
   {f3(bget('ChIP', 'mevd_fm_h384_hubmotif_atacshuffle', 'AUROC_caliper'))} (9 datasets, 3 seeds). LINGER re-run
-  (Macrophage_S1 two seeds, Macrophage_S2; mean of {len(linger_rows())} runs): full {f3(lmean('linger_rerun_full', 'AUROC_caliper'))}, peaks shuffled
+  ({', '.join(sorted({d for d, _ in linger_rows()}, key=LINGER_DS.index))}; mean of {len(linger_rows())} runs): full {f3(lmean('linger_rerun_full', 'AUROC_caliper'))}, peaks shuffled
   {f3(lmean('linger_rerun_peakshuffle', 'AUROC_caliper'))}, fully randomised {f3(lmean('linger_rerun_random', 'AUROC_caliper'))}. MeVD-GRN and scMultiomeGRN are also unchanged on
   the scMultiomeGRN benchmark.
 - **Simple models (item 4):** on BEAR-GRN ChIP a 20-parameter logistic regression on cell data reaches
@@ -271,12 +323,15 @@ MeVD-GRN, knockout ground truth:
 - LINGER (LingerGRN 1.110) re-run on BEAR-GRN's own input matrices with LINGER's bulk reference: full data, ATAC
   peaks shuffled (each peak takes another peak's cell profile: genomic location broken, cell structure kept) and ATAC
   fully randomised (every value permuted across peaks and cells: no ATAC information left).
-- Datasets: {', '.join(lds)} ({len(lr)} runs). LINGER's bulk reference is human only. K562 and iPS did not run: LINGER's
-  preprocessing stops with an error on both (K562: its peak coordinates are not found in LINGER's hg38 reference,
-  so the coordinates probably use another genome build; iPS: an error inside LINGER's code). Not investigated further.
-- Pseudo-labels: LINGER builds floor(sqrt(N)) + 1 metacells per cell label and its training needs >= 50. The
-  Macrophage datasets are one population of 474-528 cells (22-23 metacells), so their cells are split by k-means on
-  RNA PCA (no labels used) into 60-62 metacells.
+- Datasets: {', '.join(lds)} ({len(lr)} runs); LINGER's bulk reference is human only. Two input fixes: K562 peaks are
+  already named chr:start-end and include unplaced hg38 contigs (KI270xxx, dropped; LINGER's reference covers only
+  standard chromosomes), and iPS hit a LINGER bug (a loop variable left unset for chromosomes with fewer than 50 genes;
+  patched in a private copy, results unchanged elsewhere).
+- Pseudo-labels: LINGER builds floor(sqrt(N)) + 1 metacells per cell label and its training needs >= 50. iPS: a fixed
+  random 2,500 of its 5,711 cells give 51 metacells from one population, so LINGER runs there as published. Macrophage
+  and K562 are one population of 411-528 cells (21-23 metacells), so their cells are split by k-means on RNA PCA (no
+  labels used) into 60-62 metacells. The LINGER paper builds metacells per annotated cell type and reports no
+  significant change with SEACells metacells (Yuan & Duren, Nat Biotechnol 2025).
 - Seeds: LINGER fixes its training seed at 42. Seed s > 0 changes the k-means split, the metacell draw, the ATAC
   permutation and LINGER's training seed (42 + s).
 
@@ -290,7 +345,15 @@ AUROC (no hub control), ChIP-seq ground truth:
 
 Covariate-adjusted AUROC, ChIP-seq ground truth:
 
-{linger_table('AUROC_adjusted')}""")
+{linger_table('AUROC_adjusted')}
+
+BEAR-GRN's own metric (AUROC over the edges a method outputs that fall in the ground-truth universe; no hub control),
+ChIP-seq ground truth. Our metric port reproduces the paper's released-network numbers to within 0.005. The paper has no
+ATAC-only shuffle: its "ATAC-gene shuffle" permutes both the expression rows and the ATAC data (a near-null baseline),
+and those runs are scored on about 10% as many edges. Its ATAC-only test is cross-cell-type substitution (ATAC from
+another cell type), where only LINGER is sensitive:
+
+{bear_metric_table()}""")
 
     S.append(f"""## 7. How much ATAC adds on the scMultiomeGRN benchmark (item 3)
 
@@ -334,19 +397,38 @@ of the training TFs (5 datasets):
                ('simple_lr_data', 'Logistic regression, cell data only, all labels'),
                ('simple_lda_data', 'LDA, cell data only, all labels')] + SIMPLE_KO, D=BK)}""")
 
-    S.append(f"""## 10. MeVD-GRN retrained with the simple models' negatives
+    H, ST, BP = "mevd_fm_h384_hubmotif_seeds42to44", "mevd_fm_h384_hubmotif_sametf", "mevd_fm_h384_hubmotif_sametf_bpr"
+    H0 = "mevd_fm_h384_hubmotif"
+    S.append(f"""## 10. MeVD-GRN retrained with the simple models' negatives, then with a within-TF ranking loss
 
-- Only the training negatives change. Headline MeVD-GRN: a negative's TF is drawn by out-degree and its target by
-  in-degree, independently, so a TF's negatives match its links only on average and targets follow the in-degree.
-  Same-TF: every TF gets non-links in proportion to its links, targets drawn uniformly among its non-links (the rule
-  of the simple models on slides 8-9). On dense datasets a hub TF has few non-links and gets all of them.
+- Same-TF negatives (only the training negatives change). Headline MeVD-GRN: a negative's TF is drawn by out-degree
+  and its target by in-degree, independently, so a TF's negatives match its links only on average and targets follow
+  the in-degree. Same-TF: every TF gets non-links in proportion to its links, targets drawn uniformly among its
+  non-links (the rule of the simple models on slides 8-9). On dense datasets a hub TF has few non-links and gets all
+  of them.
+- Within-TF ranking loss (on top of same-TF negatives): each training link (t, g) is paired with 2 non-links (t, g')
+  of the same TF from the training pool; loss = softplus(-(s(t, g) - s(t, g'))), i.e. the model is trained on the
+  ranking the caliper test scores (a link above its own TF's non-links), instead of on absolute link probability.
+  Validation and early stopping unchanged.
 - Same 9 datasets, TF-held-out folds, model and seeds 42-44 as the headline rows shown.
-- Result: on ChIP, same-TF negatives raise MeVD-GRN's caliper-matched and covariate-adjusted AUROC by about 0.02, to
-  just below the logistic regression; on KO nothing changes, and with the knockout-label covariate both versions stay
-  at chance.
-- Result: on ChIP, same-TF negatives raise MeVD-GRN's caliper-matched and covariate-adjusted AUROC by about 0.02, to
-  just below the logistic regression; on KO nothing changes, and with the knockout-label covariate both versions stay
-  at chance.
+- Confidence intervals: TFs resampled within each dataset (2,000 resamples, the same resamples for every method, so
+  differences are paired); seeds averaged inside each TF first.
+- Result, ChIP (caliper pair win rate, difference [95% CI], p): same-TF negatives {bdiff('ChIP', ST, H0)}; the
+  ranking loss adds {bdiff('ChIP', BP, ST)}. With both, MeVD-GRN is ahead of the logistic regression on the pair win
+  rate (LR minus MeVD-GRN {bdiff('ChIP', 'simple_lr_data', BP)}) and on the covariate-adjusted AUROC
+  ({f3(bget('ChIP', BP, 'AUROC_adjusted'))} vs {f3(bget('ChIP', 'simple_lr_data', 'AUROC_adjusted'))}; LR minus MeVD-GRN
+  {bdiff('ChIP', 'simple_lr_data', BP, 'adjusted_auroc')}, not significant). On the caliper-matched AUROC the logistic
+  regression stays ahead ({f3(bget('ChIP', 'simple_lr_data', 'AUROC_caliper'))} vs
+  {f3(bget('ChIP', BP, 'AUROC_caliper'))}): that AUROC pools all matched pairs, so it also compares a link of one TF with
+  a non-link of another TF, which the ranking loss never trains.
+- Caveat on the pair win rate: the +-0.1 caliper leaves a small degree difference inside each pair, and in-degree
+  alone scores {bci('ChIP', 'baseline_indegree')} on it, level with MeVD-GRN
+  ({bdiff('ChIP', BP, 'baseline_indegree')}). The covariate-adjusted AUROC compares links and non-links inside one
+  TF x in-degree cell, where in-degree carries nothing ({f3(bget('ChIP', 'baseline_indegree', 'AUROC_adjusted'))});
+  there MeVD-GRN leads in-degree by {bdiff('ChIP', BP, 'baseline_indegree', 'adjusted_auroc')}.
+- Result, KO: same-TF negatives cost {bdiff('KO', ST, H0)}; the ranking loss adds {bdiff('KO', BP, ST)} (not
+  significant). With the knockout-label covariate every version stays at chance ({f3(bget('KO', H, 'AUROC_caliper', BK))}
+  / {f3(bget('KO', ST, 'AUROC_caliper', BK))} / {f3(bget('KO', BP, 'AUROC_caliper', BK))} caliper-matched).
 
 ChIP-seq ground truth:
 
@@ -358,7 +440,15 @@ Knockout ground truth:
 
 Knockout ground truth, covariate = target in-degree over the knockout labels of the training TFs (5 datasets):
 
-{btable('KO', [NEG[1], NEG[2], ('simple_lda_data', 'LDA, cell data only, all labels'), ('simple_lda_data_perturbation', 'LDA, cell data only, knockout labels only')], D=BK)}""")
+{btable('KO', [NEG[1], NEG[2], NEG[3], ('simple_lda_data', 'LDA, cell data only, all labels'), ('simple_lda_data_perturbation', 'LDA, cell data only, knockout labels only')], D=BK)}
+
+Paired differences, ChIP-seq (TF bootstrap; every MeVD-GRN version and the simple models on seeds 42-44):
+
+{boot_table('ChIP', [(ST, H0, 'Same-TF negatives', 'Headline'), (BP, ST, '+ ranking loss', 'Same-TF negatives'), (BP, H0, '+ ranking loss', 'Headline'), ('simple_lr_data', BP, 'Logistic regression', '+ ranking loss'), (BP, 'baseline_indegree', '+ ranking loss', 'In-degree'), (BP, 'LINGER', '+ ranking loss', 'LINGER (released)')])}
+
+Paired differences, knockout:
+
+{boot_table('KO', [(ST, H0, 'Same-TF negatives', 'Headline'), (BP, ST, '+ ranking loss', 'Same-TF negatives'), (BP, 'baseline_indegree', '+ ranking loss', 'In-degree'), (H0, 'baseline_indegree', 'Headline', 'In-degree')])}""")
 
     S.append(f"""## 11. Parameter ladder on the scMultiomeGRN benchmark (item 4)
 
@@ -408,12 +498,16 @@ Knockout ground truth:
 **Simple models (item 4)**
 - BEAR-GRN ChIP: logistic regression on 19 cell-data features (20 parameters) reaches
   {f3(bget('ChIP', 'simple_lr_data', 'AUROC_caliper'))} caliper-matched and
-  {f3(bget('ChIP', 'simple_lr_data', 'AUROC_adjusted'))} covariate-adjusted, above MeVD-GRN. Tested: retraining MeVD-GRN with negatives drawn from the same TF as each link raises ChIP
-  caliper-matched AUROC from {f3(bget('ChIP', 'mevd_fm_h384_hubmotif_seeds42to44', 'AUROC_caliper'))} to {f3(bget('ChIP', 'mevd_fm_h384_hubmotif_sametf', 'AUROC_caliper'))} and covariate-adjusted from {f3(bget('ChIP', 'mevd_fm_h384_hubmotif_seeds42to44', 'AUROC_adjusted'))} to {f3(bget('ChIP', 'mevd_fm_h384_hubmotif_sametf', 'AUROC_adjusted'))} (9 datasets, seeds
-  42-44), about half of the gap to the logistic regression; the rest remains. On KO it changes nothing
-  ({f3(bget('KO', 'mevd_fm_h384_hubmotif_sametf', 'AUROC_caliper'))} vs
-  {f3(bget('KO', 'mevd_fm_h384_hubmotif_seeds42to44', 'AUROC_caliper'))}; {f3(bget('KO', 'mevd_fm_h384_hubmotif_sametf', 'AUROC_caliper', BK))}
-  with the knockout-label covariate).
+  {f3(bget('ChIP', 'simple_lr_data', 'AUROC_adjusted'))} covariate-adjusted, above the headline MeVD-GRN. Tested: retraining MeVD-GRN with negatives drawn from the same TF as each link raises ChIP
+  caliper-matched AUROC from {f3(bget('ChIP', 'mevd_fm_h384_hubmotif_seeds42to44', 'AUROC_caliper'))} to {f3(bget('ChIP', 'mevd_fm_h384_hubmotif_sametf', 'AUROC_caliper'))}
+  (9 datasets, seeds 42-44); adding a within-TF ranking loss raises it to
+  {f3(bget('ChIP', 'mevd_fm_h384_hubmotif_sametf_bpr', 'AUROC_caliper'))} and the covariate-adjusted AUROC to
+  {f3(bget('ChIP', 'mevd_fm_h384_hubmotif_sametf_bpr', 'AUROC_adjusted'))}. MeVD-GRN is then ahead of the logistic
+  regression on the caliper pair win rate (LR minus MeVD-GRN
+  {bdiff('ChIP', 'simple_lr_data', 'mevd_fm_h384_hubmotif_sametf_bpr')}), level on the covariate-adjusted AUROC, and
+  still behind on the pooled caliper-matched AUROC ({f3(bget('ChIP', 'simple_lr_data', 'AUROC_caliper'))}). On KO
+  same-TF negatives cost {bdiff('KO', 'mevd_fm_h384_hubmotif_sametf', 'mevd_fm_h384_hubmotif')}; at chance for every
+  version with the knockout-label covariate.
 - BEAR-GRN KO, knockout-label covariate: knockout-trained cell-data LDA keeps
   {f3(bget('KO', 'simple_lda_data_perturbation', 'AUROC_caliper', BK))} caliper-matched, the largest signal left
   beyond hubness on KO (Pearson {f3(bget('KO', 'baseline_pearson', 'AUROC_caliper', BK))}).
@@ -426,15 +520,17 @@ Knockout ground truth:
 **ATAC (item 3)**
 - MeVD-GRN gains nothing from ATAC on either benchmark: BEAR-GRN ChIP caliper-matched
   {f3(bget('ChIP', M + '_seeds42to44', 'AUROC_caliper'))} full, {f3(bget('ChIP', M + '_atacnone', 'AUROC_caliper'))} removed,
-  {f3(bget('ChIP', M + '_atacshuffle', 'AUROC_caliper'))} shuffled; scMultiomeGRN AUPR {o(d14.MEVD, 'test_aupr')} /
+  {f3(bget('ChIP', M + '_atacshuffle', 'AUROC_caliper'))} shuffled (caliper pair win rate, full minus removed
+  {bdiff('ChIP', M, M + '_atacnone')}; full minus shuffled {bdiff('ChIP', M, M + '_atacshuffle')}); scMultiomeGRN AUPR {o(d14.MEVD, 'test_aupr')} /
   {o('mevd_fm_h384_obs_atacnone', 'test_aupr')} / {o('mevd_fm_h384_obs_atacshuffle', 'test_aupr')}.
 - scMultiomeGRN (official code) is unchanged with its ATAC features shuffled ({o(d14.SMG, 'test_aupr')} vs
   {o('official_scmultiomegrn_atac_shuffle', 'test_aupr')} AUPR), although that benchmark's ground truth is built from
   ATAC peaks.
-- LINGER re-run (Macrophage_S1 with two seeds and Macrophage_S2, slide 6; K562 and iPS failed inside LINGER's
-  preprocessing), caliper-matched AUROC, mean over the {len(linger_rows())} runs: full {f3(lmean('linger_rerun_full', 'AUROC_caliper'))},
+- LINGER re-run ({', '.join(sorted({d for d, _ in linger_rows()}, key=LINGER_DS.index))}, slide 6),
+  caliper-matched AUROC, mean over the {len(linger_rows())} runs: full {f3(lmean('linger_rerun_full', 'AUROC_caliper'))},
   peaks shuffled {f3(lmean('linger_rerun_peakshuffle', 'AUROC_caliper'))}, fully randomised
-  {f3(lmean('linger_rerun_random', 'AUROC_caliper'))}: no loss without ATAC on any of the runs (two datasets).
+  {f3(lmean('linger_rerun_random', 'AUROC_caliper'))}: no loss without ATAC under hub control. On BEAR-GRN's own metric
+  (no hub control) the differences go both ways (full ahead on Macrophage_S2, behind on K562), within run-to-run noise.
 
 **Label-free, non-GNN models (item 5)**
 - DeepSEM, RegDiffusion and the ridge Gaussian graphical model score
@@ -442,7 +538,7 @@ Knockout ground truth:
   caliper-matched on ChIP, the level of the released BEAR-GRN methods.
 
 **Next steps (for discussion)**
-- Close the remaining ChIP gap between MeVD-GRN with same-TF negatives and the 20-parameter logistic regression.
+- Adopt same-TF negatives + within-TF ranking loss for ChIP-style evaluation; understand the small KO cost.
 - Report BEAR-GRN with the covariate-adjusted and degree-corrected AUROC next to the standard metrics, and KO with the
   knockout-label covariate.
 - Decide the role of ATAC in MeVD-GRN: no test shows a contribution.""")
