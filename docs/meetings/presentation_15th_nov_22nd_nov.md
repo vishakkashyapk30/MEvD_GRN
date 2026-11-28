@@ -9,7 +9,7 @@ Advisor meeting, follow-up on the feedback of 19 November 2026.
   covariate-adjusted ROC of biostatistics (Janes & Pepe, Biometrika 2009) with degree as the covariate. No
   link-prediction paper uses a caliper on degree; the statistical method is established.
 - **BEAR-GRN under degree control (item 2).** On ChIP, the best caliper-matched AUROC of any method is
-  0.561 (logistic regression, cell data only (20 parameters)); the best covariate-adjusted AUROC is 0.568 (logistic regression, all 20 features (21 parameters)). MeVD-GRN:
+  0.560 (logistic regression, cell data only (20 parameters)); the best covariate-adjusted AUROC is 0.569 (logistic regression, all 20 features (21 parameters)). MeVD-GRN:
   0.524 caliper-matched,
   0.537 covariate-adjusted, level with the in-degree rule. On
   KO, the in-degree counted over knockout labels alone scores
@@ -19,11 +19,11 @@ Advisor meeting, follow-up on the feedback of 19 November 2026.
   0.523, ATAC removed
   0.521, ATAC shuffled
   0.522 (9 datasets, 3 seeds). LINGER re-run
-  (Macrophage_S1, Macrophage_S2, iPS; mean of 4 runs): full 0.520, peaks shuffled
-  0.522, fully randomised 0.522. MeVD-GRN and scMultiomeGRN are also unchanged on
+  (Macrophage_S1, Macrophage_S2, K562, iPS; mean of 5 runs): full 0.520, peaks shuffled
+  0.522, fully randomised 0.521. MeVD-GRN and scMultiomeGRN are also unchanged on
   the scMultiomeGRN benchmark.
 - **Simple models (item 4):** on BEAR-GRN ChIP a 20-parameter logistic regression on cell data reaches
-  0.561 caliper-matched AUROC (MeVD-GRN
+  0.560 caliper-matched AUROC (MeVD-GRN
   0.524); on scMultiomeGRN the beta-model matches MeVD-GRN on the
   official test. Slides 8, 9 and 11.
 - **Label-free, non-GNN models (item 5):** DeepSEM, RegDiffusion and a ridge Gaussian graphical model score at the
@@ -114,7 +114,7 @@ MeVD-GRN, knockout ground truth:
 - LINGER (LingerGRN 1.110) re-run on BEAR-GRN's own input matrices with LINGER's bulk reference: full data, ATAC
   peaks shuffled (each peak takes another peak's cell profile: genomic location broken, cell structure kept) and ATAC
   fully randomised (every value permuted across peaks and cells: no ATAC information left).
-- Datasets: Macrophage_S1, Macrophage_S2, iPS (4 runs); LINGER's bulk reference is human only. Two input fixes: K562 peaks are
+- Datasets: Macrophage_S1, Macrophage_S2, K562, iPS (5 runs); LINGER's bulk reference is human only. Two input fixes: K562 peaks are
   already named chr:start-end and include unplaced hg38 contigs (KI270xxx, dropped; LINGER's reference covers only
   standard chromosomes), and iPS hit a LINGER bug (a loop variable left unset for chromosomes with fewer than 50 genes;
   patched in a private copy, results unchanged elsewhere).
@@ -133,8 +133,9 @@ Caliper-matched AUROC, ChIP-seq ground truth:
 | Macrophage_S1 | 0 | 474 cells, k-means k = 9, 62 metacells | 0.519 | 0.525 | 0.529 | 0.529 |
 | Macrophage_S1 | 1 | 474 cells, k-means k = 7, 60 metacells | 0.519 | 0.529 | 0.531 | 0.527 |
 | Macrophage_S2 | 0 | 528 cells, k-means k = 8, 61 metacells | 0.521 | 0.526 | 0.529 | 0.527 |
+| K562 | 0 | 411 cells, k-means k = 8, 61 metacells | 0.524 | 0.517 | 0.518 | 0.519 |
 | iPS | 0 | 2500 cells, one population, 51 metacells | 0.502 | 0.501 | 0.502 | 0.503 |
-| **Mean over the 4 runs** | | | 0.515 | 0.520 | 0.522 | 0.522 |
+| **Mean over the 5 runs** | | | 0.517 | 0.520 | 0.522 | 0.521 |
 
 AUROC (no hub control), ChIP-seq ground truth:
 
@@ -143,8 +144,9 @@ AUROC (no hub control), ChIP-seq ground truth:
 | Macrophage_S1 | 0 | 474 cells, k-means k = 9, 62 metacells | 0.510 | 0.487 | 0.491 | 0.488 |
 | Macrophage_S1 | 1 | 474 cells, k-means k = 7, 60 metacells | 0.510 | 0.503 | 0.494 | 0.495 |
 | Macrophage_S2 | 0 | 528 cells, k-means k = 8, 61 metacells | 0.508 | 0.510 | 0.504 | 0.497 |
+| K562 | 0 | 411 cells, k-means k = 8, 61 metacells | 0.560 | 0.567 | 0.570 | 0.565 |
 | iPS | 0 | 2500 cells, one population, 51 metacells | 0.503 | 0.502 | 0.503 | 0.504 |
-| **Mean over the 4 runs** | | | 0.508 | 0.500 | 0.498 | 0.496 |
+| **Mean over the 5 runs** | | | 0.518 | 0.514 | 0.512 | 0.510 |
 
 Covariate-adjusted AUROC, ChIP-seq ground truth:
 
@@ -153,8 +155,9 @@ Covariate-adjusted AUROC, ChIP-seq ground truth:
 | Macrophage_S1 | 0 | 474 cells, k-means k = 9, 62 metacells | 0.523 | 0.537 | 0.544 | 0.545 |
 | Macrophage_S1 | 1 | 474 cells, k-means k = 7, 60 metacells | 0.523 | 0.544 | 0.546 | 0.542 |
 | Macrophage_S2 | 0 | 528 cells, k-means k = 8, 61 metacells | 0.524 | 0.538 | 0.540 | 0.540 |
+| K562 | 0 | 411 cells, k-means k = 8, 61 metacells | 0.538 | 0.527 | 0.529 | 0.530 |
 | iPS | 0 | 2500 cells, one population, 51 metacells | 0.505 | 0.502 | 0.503 | 0.508 |
-| **Mean over the 4 runs** | | | 0.519 | 0.530 | 0.533 | 0.534 |
+| **Mean over the 5 runs** | | | 0.523 | 0.530 | 0.532 | 0.533 |
 
 BEAR-GRN's own metric (AUROC over the edges a method outputs that fall in the ground-truth universe; no hub control),
 ChIP-seq ground truth. Our metric port reproduces the paper's released-network numbers to within 0.005. The paper has no
@@ -167,6 +170,7 @@ another cell type), where only LINGER is sensitive:
 | Macrophage_S1 | 0 | 0.596 | 0.466 | 0.597 | 0.523 | 0.538 | 0.529 |
 | Macrophage_S1 | 1 | 0.596 | 0.466 | 0.597 | 0.573 | 0.543 | 0.549 |
 | Macrophage_S2 | 0 | 0.547 | 0.551 | 0.546 | 0.557 | 0.538 | 0.513 |
+| K562 | 0 | 0.536 | 0.513 | 0.536 | 0.555 | 0.563 | 0.551 |
 | iPS | 0 | 0.501 | 0.495 | 0.496 | 0.483 | 0.492 | 0.508 |
 
 ## 7. How much ATAC adds on the scMultiomeGRN benchmark (item 3)
@@ -193,24 +197,24 @@ another cell type), where only LINGER is sensitive:
 
 | Method | Datasets | AUROC | AUROC per TF | degree-matched | caliper-matched | covariate-adjusted | degree-corrected |
 |---|---|---|---|---|---|---|---|
-| In-degree | 9 | **0.610** | **0.717** | 0.516 | 0.525 | 0.532 | *0.580* |
+| In-degree | 9 | **0.610** | **0.717** | 0.516 | 0.525 | 0.532 | **0.580** |
 | MeVD-GRN | 9 | 0.576 | 0.662 | 0.523 | 0.524 | 0.537 | 0.553 |
-| logistic regression, all 20 features (21 parameters) | 9 | 0.576 | **0.717** | 0.526 | 0.534 | **0.568** | 0.576 |
-| logistic regression, cell data only (20 parameters) | 9 | 0.523 | 0.584 | **0.579** | **0.561** | 0.562 | 0.549 |
-| LDA, all 20 features (250 parameters) | 9 | 0.559 | 0.683 | 0.545 | 0.542 | 0.555 | 0.564 |
-| LDA, cell data only (228 parameters) | 9 | 0.523 | 0.585 | *0.574* | 0.557 | 0.558 | 0.548 |
-| QDA, all 20 features (460 parameters) | 9 | 0.557 | 0.631 | 0.560 | 0.548 | 0.557 | 0.568 |
-| QDA, cell data only (418 parameters) | 9 | 0.528 | 0.569 | 0.568 | 0.551 | 0.555 | 0.557 |
-| Gaussian naive Bayes, all 20 features (80 parameters) | 9 | 0.552 | 0.614 | 0.562 | 0.541 | 0.550 | 0.558 |
-| Gaussian naive Bayes, cell data only (76 parameters) | 9 | 0.524 | 0.562 | 0.567 | 0.546 | 0.548 | 0.551 |
-| Gaussian mixture classifier, all 20 features (1848 parameters) | 9 | 0.470 | 0.482 | 0.509 | 0.511 | 0.517 | 0.496 |
-| Gaussian mixture classifier, cell data only (1680 parameters) | 9 | 0.498 | 0.509 | 0.504 | 0.506 | 0.509 | 0.500 |
-| Gaussian-kernel logistic regression, all 20 features (301 parameters) | 9 | 0.561 | 0.685 | 0.532 | 0.537 | 0.547 | 0.575 |
-| Gaussian-kernel logistic regression, cell data only (301 parameters) | 9 | 0.518 | 0.580 | 0.572 | *0.560* | 0.559 | 0.553 |
-| MLP (32 units), all 20 features (705 parameters) | 9 | 0.575 | 0.700 | 0.528 | 0.534 | 0.553 | 0.574 |
-| MLP (32 units), cell data only (673 parameters) | 9 | 0.527 | 0.582 | 0.569 | 0.556 | 0.555 | 0.542 |
-| gradient boosting, all 20 features (200 trees) | 9 | *0.581* | *0.701* | 0.528 | 0.531 | 0.559 | **0.582** |
-| gradient boosting, cell data only (200 trees) | 9 | 0.543 | 0.637 | 0.568 | 0.551 | *0.563* | 0.559 |
+| logistic regression, all 20 features (21 parameters) | 9 | 0.573 | *0.715* | 0.531 | 0.537 | **0.569** | 0.573 |
+| logistic regression, cell data only (20 parameters) | 9 | 0.520 | 0.584 | **0.579** | **0.560** | 0.561 | 0.545 |
+| LDA, all 20 features (250 parameters) | 9 | 0.554 | 0.682 | 0.547 | 0.543 | 0.556 | 0.560 |
+| LDA, cell data only (228 parameters) | 9 | 0.519 | 0.584 | *0.574* | 0.556 | 0.557 | 0.543 |
+| QDA, all 20 features (460 parameters) | 9 | 0.554 | 0.630 | 0.559 | 0.547 | 0.557 | 0.563 |
+| QDA, cell data only (418 parameters) | 9 | 0.526 | 0.568 | 0.567 | 0.550 | 0.554 | 0.553 |
+| Gaussian naive Bayes, all 20 features (80 parameters) | 9 | 0.550 | 0.614 | 0.563 | 0.541 | 0.551 | 0.556 |
+| Gaussian naive Bayes, cell data only (76 parameters) | 9 | 0.522 | 0.563 | 0.567 | 0.545 | 0.548 | 0.549 |
+| Gaussian mixture classifier, all 20 features (1848 parameters) | 9 | 0.466 | 0.484 | 0.512 | 0.512 | 0.516 | 0.494 |
+| Gaussian mixture classifier, cell data only (1680 parameters) | 9 | 0.487 | 0.509 | 0.500 | 0.504 | 0.507 | 0.491 |
+| Gaussian-kernel logistic regression, all 20 features (301 parameters) | 9 | 0.562 | 0.683 | 0.534 | 0.538 | 0.551 | 0.569 |
+| Gaussian-kernel logistic regression, cell data only (301 parameters) | 9 | 0.520 | 0.577 | 0.569 | *0.557* | 0.555 | 0.546 |
+| MLP (32 units), all 20 features (705 parameters) | 9 | 0.568 | 0.699 | 0.529 | 0.534 | 0.551 | 0.563 |
+| MLP (32 units), cell data only (673 parameters) | 9 | 0.528 | 0.578 | 0.567 | 0.553 | 0.552 | 0.539 |
+| gradient boosting, all 20 features (200 trees) | 9 | *0.577* | 0.700 | 0.530 | 0.533 | 0.561 | *0.575* |
+| gradient boosting, cell data only (200 trees) | 9 | 0.542 | 0.636 | 0.571 | 0.553 | *0.564* | 0.555 |
 
 ## 9. Simple and Gaussian models on BEAR-GRN, knockout ground truth (item 4)
 
@@ -223,22 +227,22 @@ another cell type), where only LINGER is sensitive:
 | In-degree | 5 | 0.446 | 0.425 | 0.498 | 0.496 | 0.501 | 0.479 |
 | Pearson | 5 | **0.540** | **0.559** | **0.558** | *0.545* | *0.547* | *0.511* |
 | MeVD-GRN | 5 | 0.531 | 0.524 | *0.544* | **0.546** | **0.580** | 0.510 |
-| logistic regression, all 20 features (21 parameters) | 5 | 0.419 | 0.406 | 0.489 | 0.481 | 0.428 | 0.473 |
-| logistic regression, cell data only (20 parameters) | 5 | 0.373 | 0.328 | 0.428 | 0.405 | 0.389 | 0.465 |
-| LDA, all 20 features (250 parameters) | 5 | 0.386 | 0.366 | 0.448 | 0.438 | 0.406 | 0.466 |
-| LDA, cell data only (228 parameters) | 5 | 0.377 | 0.334 | 0.438 | 0.411 | 0.396 | 0.467 |
-| QDA, all 20 features (460 parameters) | 5 | 0.383 | 0.373 | 0.467 | 0.454 | 0.443 | 0.467 |
-| QDA, cell data only (418 parameters) | 5 | 0.377 | 0.368 | 0.462 | 0.442 | 0.431 | 0.466 |
-| Gaussian naive Bayes, all 20 features (80 parameters) | 5 | 0.387 | 0.377 | 0.486 | 0.464 | 0.460 | 0.465 |
-| Gaussian naive Bayes, cell data only (76 parameters) | 5 | 0.381 | 0.385 | 0.483 | 0.458 | 0.450 | 0.463 |
-| Gaussian mixture classifier, all 20 features (1848 parameters) | 5 | 0.525 | 0.527 | 0.513 | 0.508 | 0.503 | *0.511* |
-| Gaussian mixture classifier, cell data only (1680 parameters) | 5 | *0.537* | *0.537* | 0.519 | 0.514 | 0.521 | **0.514** |
-| Gaussian-kernel logistic regression, all 20 features (301 parameters) | 5 | 0.416 | 0.420 | 0.507 | 0.492 | 0.497 | 0.475 |
-| Gaussian-kernel logistic regression, cell data only (301 parameters) | 5 | 0.391 | 0.375 | 0.473 | 0.443 | 0.436 | 0.474 |
-| MLP (32 units), all 20 features (705 parameters) | 5 | 0.433 | 0.437 | 0.518 | 0.504 | 0.518 | 0.480 |
-| MLP (32 units), cell data only (673 parameters) | 5 | 0.387 | 0.368 | 0.465 | 0.440 | 0.430 | 0.475 |
-| gradient boosting, all 20 features (200 trees) | 5 | 0.473 | 0.449 | 0.518 | 0.509 | 0.520 | 0.497 |
-| gradient boosting, cell data only (200 trees) | 5 | 0.433 | 0.398 | 0.499 | 0.468 | 0.456 | 0.489 |
+| logistic regression, all 20 features (21 parameters) | 5 | 0.423 | 0.406 | 0.488 | 0.480 | 0.437 | 0.475 |
+| logistic regression, cell data only (20 parameters) | 5 | 0.379 | 0.328 | 0.428 | 0.405 | 0.389 | 0.468 |
+| LDA, all 20 features (250 parameters) | 5 | 0.393 | 0.366 | 0.448 | 0.438 | 0.406 | 0.468 |
+| LDA, cell data only (228 parameters) | 5 | 0.384 | 0.334 | 0.439 | 0.411 | 0.396 | 0.470 |
+| QDA, all 20 features (460 parameters) | 5 | 0.391 | 0.372 | 0.465 | 0.452 | 0.441 | 0.469 |
+| QDA, cell data only (418 parameters) | 5 | 0.389 | 0.366 | 0.459 | 0.440 | 0.428 | 0.470 |
+| Gaussian naive Bayes, all 20 features (80 parameters) | 5 | 0.392 | 0.376 | 0.485 | 0.462 | 0.458 | 0.467 |
+| Gaussian naive Bayes, cell data only (76 parameters) | 5 | 0.388 | 0.384 | 0.482 | 0.456 | 0.449 | 0.465 |
+| Gaussian mixture classifier, all 20 features (1848 parameters) | 5 | 0.513 | 0.520 | 0.511 | 0.503 | 0.497 | 0.507 |
+| Gaussian mixture classifier, cell data only (1680 parameters) | 5 | *0.534* | *0.533* | 0.515 | 0.512 | 0.519 | **0.514** |
+| Gaussian-kernel logistic regression, all 20 features (301 parameters) | 5 | 0.417 | 0.419 | 0.506 | 0.490 | 0.494 | 0.476 |
+| Gaussian-kernel logistic regression, cell data only (301 parameters) | 5 | 0.397 | 0.374 | 0.471 | 0.442 | 0.437 | 0.476 |
+| MLP (32 units), all 20 features (705 parameters) | 5 | 0.426 | 0.434 | 0.514 | 0.503 | 0.514 | 0.478 |
+| MLP (32 units), cell data only (673 parameters) | 5 | 0.392 | 0.369 | 0.466 | 0.440 | 0.430 | 0.476 |
+| gradient boosting, all 20 features (200 trees) | 5 | 0.480 | 0.447 | 0.515 | 0.506 | 0.515 | 0.497 |
+| gradient boosting, cell data only (200 trees) | 5 | 0.449 | 0.394 | 0.497 | 0.467 | 0.453 | 0.495 |
 
 Trained on knockout labels only:
 
@@ -300,8 +304,8 @@ ChIP-seq ground truth:
 | In-degree (training TFs' links) | 9 | **0.610** | **0.717** | 0.516 | 0.525 | 0.532 | **0.580** |
 | MeVD-GRN, degree-matched negatives (headline) | 9 | 0.578 | 0.663 | 0.521 | 0.523 | 0.536 | 0.554 |
 | MeVD-GRN, same-TF negatives | 9 | *0.596* | *0.679* | 0.542 | 0.542 | 0.554 | *0.562* |
-| Logistic regression, cell data only (20 parameters; same-TF negatives) | 9 | 0.523 | 0.584 | **0.579** | **0.561** | **0.562** | 0.549 |
-| LDA, cell data only (same-TF negatives) | 9 | 0.523 | 0.585 | *0.574* | *0.557* | *0.558* | 0.548 |
+| Logistic regression, cell data only (20 parameters; same-TF negatives) | 9 | 0.520 | 0.584 | **0.579** | **0.560** | **0.561** | 0.545 |
+| LDA, cell data only (same-TF negatives) | 9 | 0.519 | 0.584 | *0.574* | *0.556* | *0.557* | 0.543 |
 
 Knockout ground truth:
 
@@ -310,8 +314,8 @@ Knockout ground truth:
 | In-degree (training TFs' links) | 5 | 0.446 | 0.425 | 0.498 | 0.496 | 0.501 | 0.479 |
 | MeVD-GRN, degree-matched negatives (headline) | 5 | **0.537** | **0.525** | *0.545* | **0.548** | **0.583** | *0.513* |
 | MeVD-GRN, same-TF negatives | 5 | *0.527* | *0.496* | **0.547** | *0.541* | *0.565* | **0.516** |
-| Logistic regression, cell data only (20 parameters; same-TF negatives) | 5 | 0.373 | 0.328 | 0.428 | 0.405 | 0.389 | 0.465 |
-| LDA, cell data only (same-TF negatives) | 5 | 0.377 | 0.334 | 0.438 | 0.411 | 0.396 | 0.467 |
+| Logistic regression, cell data only (20 parameters; same-TF negatives) | 5 | 0.379 | 0.328 | 0.428 | 0.405 | 0.389 | 0.468 |
+| LDA, cell data only (same-TF negatives) | 5 | 0.384 | 0.334 | 0.439 | 0.411 | 0.396 | 0.470 |
 
 Knockout ground truth, covariate = target in-degree over the knockout labels of the training TFs (5 datasets):
 
@@ -407,8 +411,8 @@ Knockout ground truth:
 
 **Simple models (item 4)**
 - BEAR-GRN ChIP: logistic regression on 19 cell-data features (20 parameters) reaches
-  0.561 caliper-matched and
-  0.562 covariate-adjusted, above MeVD-GRN. Tested: retraining MeVD-GRN with negatives drawn from the same TF as each link raises ChIP
+  0.560 caliper-matched and
+  0.561 covariate-adjusted, above MeVD-GRN. Tested: retraining MeVD-GRN with negatives drawn from the same TF as each link raises ChIP
   caliper-matched AUROC from 0.523 to 0.542 and covariate-adjusted from 0.536 to 0.554 (9 datasets, seeds
   42-44), about half of the gap to the logistic regression; the rest remains. On KO it changes nothing
   (0.541 vs
@@ -431,10 +435,10 @@ Knockout ground truth:
 - scMultiomeGRN (official code) is unchanged with its ATAC features shuffled (0.919 vs
   0.918 AUPR), although that benchmark's ground truth is built from
   ATAC peaks.
-- LINGER re-run (Macrophage_S1, Macrophage_S2, iPS, slide 6),
-  caliper-matched AUROC, mean over the 4 runs: full 0.520,
+- LINGER re-run (Macrophage_S1, Macrophage_S2, K562, iPS, slide 6),
+  caliper-matched AUROC, mean over the 5 runs: full 0.520,
   peaks shuffled 0.522, fully randomised
-  0.522: no loss without ATAC under hub control. On BEAR-GRN's own metric
+  0.521: no loss without ATAC under hub control. On BEAR-GRN's own metric
   (no hub control) the full-data runs are slightly ahead on the Macrophage datasets, so that difference is a hub effect.
 
 **Label-free, non-GNN models (item 5)**

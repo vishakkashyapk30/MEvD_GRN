@@ -22,7 +22,7 @@ separate the two first (phase 0), and spends GPU time on new training methods on
 | MeVD-GRN, BEAR-GRN ChIP, caliper AUROC (9 datasets, seeds 42-44) | 0.523 | 0.521 | 0.522 |
 | MeVD-GRN, scMultiomeGRN benchmark, AUPR | 0.935 | 0.935 | 0.935 |
 | scMultiomeGRN (official code), its own 12 cell types, AUPR | 0.919 | 0.916 (RNA-only variant) | 0.918 |
-| LINGER re-run, caliper AUROC (4 runs, 3 datasets) | 0.520 | 0.522 (randomised) | 0.522 (peaks) |
+| LINGER re-run, caliper AUROC (5 runs, 4 datasets) | 0.520 | 0.521 (randomised) | 0.522 (peaks) |
 
 - **Field agrees:** BEAR-GRN (Nat Commun 2026) concludes current methods are "predominantly RNA-driven, with
   chromatin accessibility contributing limited independent signal"; geneRNIB and GRETA (preprints) report the same.

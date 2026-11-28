@@ -1,4 +1,7 @@
 dataset,mode,seed,cells,k_pseudo_labels,metacells,hours
+K562,full,0,411,8,61,1.58
+K562,peakshuffle,0,411,8,61,1.51
+K562,random,0,411,8,61,1.77
 Macrophage_S1,full,0,474,9,62,1.7
 Macrophage_S1,full,1,474,7,60,2.01
 Macrophage_S1,peakshuffle,0,474,9,62,1.52
