@@ -22,11 +22,8 @@ Park & Marcotte 2012), both in `src/benchmarks/scmgrn_protocol.py`.
 
 | Branch | Contents |
 |---|---|
-| `main` | The model (`src/`), data building and evaluation for every benchmark, MeVD-GRN training and evaluation, docs, paper |
-| `scmgrn-reproduction` | `main` + end-to-end reproduction of scMultiomeGRN with its official code (`scripts/scmgrn/18_scmgrn_official_repro.py`, worker kind `official`) and the switchable patched copy of that code (`scripts/scmgrn/23_patch_official_ablation.py`) |
-| `ablations` | `scmgrn-reproduction` + MeVD-GRN ablation configs and table, scMultiomeGRN ablations (worker kind `offabl`, STRING prior), run plans |
-| `baselines` | `scmgrn-reproduction` + statistical and simple baselines, link-prediction heuristics, the look-alike probe, DeepTFni and GENELink |
-| `archive/*` (branches and tags) | The pre-restructure branches, unchanged |
+| `main` | Everything: the model (`src/`), data building and evaluation for every benchmark, MeVD-GRN training and evaluation, the official scMultiomeGRN reproduction (`scripts/scmgrn/18_scmgrn_official_repro.py`, worker kind `official`) and its switchable patched copy (`scripts/scmgrn/23_patch_official_ablation.py`), ablations (worker kind `offabl`, STRING prior, BEAR ATAC mode in `scripts/bear/22_bear_train_eval.py`), baselines (statistical, link-prediction heuristics, look-alike probe, DeepTFni, GENELink), the MDH experiment (`experiments/mdh/`), docs, paper, technical report |
+| `archive/*` (branches and tags) | Superseded branch names, unchanged: the pre-restructure branches (tags `*-2026-11-12`) and `scmgrn-reproduction`, `ablations`, `baselines`, `mdh`, merged into `main` on 11 Dec 2026 (tags `*-2026-12-11`) |
 
 ## Layout
 
@@ -38,6 +35,7 @@ slurm/               Ada batch jobs per benchmark; slurm/scmgrn/kinds/ = unit ki
 tests/               unit tests (pytest)
 docs/                benchmark records, compiled results, decks, plans, the technical report (docs/report/), references (index: docs/README.md)
 paper/               LaTeX manuscript (September 2026 draft; its numbers predate the leak fixes)
+experiments/         self-contained one-off experiments (mdh/: code, pre-registration, summary results)
 archive/             superseded docs, meeting decks, weekly updates, old SC-MO-GRN-DB results
 ```
 
