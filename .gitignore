@@ -72,3 +72,9 @@ CLAUDE.md
 # Experiment folders: per-run statistics and logs are large and regenerable (keep code, docs, summary results)
 experiments/*/results/stats/
 experiments/*/logs/
+
+# Technical report build artifacts (the .tex sources, figures and the compiled PDF are committed)
+docs/report/*.aux
+docs/report/*.log
+docs/report/*.out
+docs/report/*.toc

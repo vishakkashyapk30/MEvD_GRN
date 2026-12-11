@@ -1,0 +1,727 @@
+\documentclass[11pt,a4paper]{article}
+\input{preamble}
+
+\title{\vspace{-1.2em}\textbf{MeVD-GRN: multi-omic gene regulatory network inference}\\[3pt]
+\large Technical report on the work of August--December 2026}
+\author{Vishak Kashyap K\\[2pt]\small IIIT Hyderabad}
+\date{\small Report date: 11 December 2026 \quad$\cdot$\quad covers work up to the advisor deck of 4 December 2026}
+
+\begin{document}
+\maketitle
+\thispagestyle{fancy}
+
+\begin{abstract}
+\noindent MeVD-GRN is a supervised graph neural network that scores transcription factor (TF)--target pairs from paired
+single-cell RNA and ATAC data, a frozen Geneformer gene embedding and two label-free gene graphs. This report
+collects the work of August to early December 2026: the model and its training on SC-MO-GRN-DB (K562), an audit that
+found and removed three evaluation bugs and two test$\to$train leaks, and head-to-head evaluations on three external
+benchmarks: the scMultiomeGRN TF--TF benchmark (12 cell types), BEAR-GRN (9 datasets, 9 published methods) and
+PBMC10k with LINGER's Cistrome evaluation. On every benchmark MeVD-GRN reaches or exceeds the published methods on the
+benchmark's own metric (scMultiomeGRN: 0.935 vs 0.919 AUPR; BEAR-GRN ChIP: above LINGER's AUPRC on all 9 datasets).
+The same evaluations show that a large part of these scores is target or TF popularity (\emph{hubness}): a
+one-parameter-per-TF beta-model scores 0.934 AUPR on scMultiomeGRN, a target in-degree count beats every published
+method on BEAR-GRN, and a TF-agnostic ATAC ranker beats both LINGER and MeVD-GRN on PBMC10k. Under degree-controlled
+tests (caliper-matched and covariate-adjusted AUROC) all methods fall close to chance; the best MeVD-GRN variant
+(same-TF negatives plus a within-TF ranking loss) keeps 0.552 caliper-matched and 0.567 covariate-adjusted AUROC on
+BEAR-GRN ChIP, level with a 20-parameter logistic regression. No test shows a contribution from the ATAC modality,
+either in MeVD-GRN or in a full re-run of LINGER.
+\end{abstract}
+
+\begin{tcolorbox}[findings,title=Main findings]
+\small
+\begin{enumerate}[leftmargin=1.3em,label=\textbf{\arabic*.}]
+\item \textbf{Benchmark metrics reward hubness.} Popularity-only rules match the published methods on all three
+benchmarks (\cref{sec:scmgrn,sec:bear,sec:pbmc}).
+\item \textbf{MeVD-GRN wins on the standard metrics, not beyond hubness.} Under hub control its lead over simple
+models disappears on scMultiomeGRN (0.560 vs 0.566 caliper-matched AUROC) and becomes small on BEAR-GRN.
+\item \textbf{ATAC adds nothing measurable} to MeVD-GRN, LINGER or scMultiomeGRN once the evaluation does not itself
+reward accessibility (\cref{sec:bear-atac,tab:scmgrn-abl}).
+\item \textbf{Several earlier claims were corrected:} leaky K562 numbers, a degree-matched AUPR of 0.878 (true
+0.779), and the October PBMC10k win over LINGER (different gene sets; like-for-like LINGER leads by 0.12 AUROC).
+\item \textbf{A within-TF ranking objective helps}: on BEAR-GRN ChIP it raises the covariate-adjusted AUROC by
+$+0.031$ [0.024, 0.038] over the headline model, the first change that moves the hub-controlled metrics.
+\end{enumerate}
+\end{tcolorbox}
+
+% =====================================================================================
+\section{Scope and timeline}\label{sec:timeline}
+
+The goal of the project is a multi-omic GRN model whose predictions carry TF-specific regulatory signal, evaluated so
+that the comparison with published methods is fair and leak-free. The work moved through four phases
+(\cref{fig:timeline}). Each pivot followed a concrete finding: K562 results on SC-MO-GRN-DB~\cite{valensi2026scmogrndb}
+could not show generalisation, so an independent benchmark was needed (PBMC10k, 1~Oct); BEAR-GRN~\cite{bear2026}
+appeared on 18 September and evaluates published methods on SC-MO-GRN-DB data with LINGER~\cite{linger2024} ranked
+first, so it became the external baseline (1--10~Oct); the advisor meeting of 10~October asked for a head-to-head on a
+supervised benchmark, which was scMultiomeGRN's own~\cite{scmgrn2025} (16~Oct onward); and from mid-November the
+focus shifted to degree-controlled evaluation on all three benchmarks.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[x=1cm,y=1cm,font=\scriptsize]
+  \def\m{3.45}
+  \foreach \a/\b/\y/\c/\t in {
+      0/2.30/2.45/oiblue/{\textbf{I}\; SC-MO-GRN-DB (K562) model and leak audit},
+      1.97/2.33/2.0/oiorange/{},
+      2.50/3.45/1.55/oigreen/{\textbf{III}\; scMultiomeGRN head-to-head},
+      3.00/4.12/1.10/oipurple/{\textbf{IV}\; BEAR-GRN, hub control}}{
+     \fill[\c!25,rounded corners=1.5pt] (\a*\m,\y-0.17) rectangle (\b*\m,\y+0.17);
+     \node[anchor=west,inner sep=2pt] at (\a*\m,\y) {\t};}
+  \node[anchor=east,inner sep=3pt] at (1.97*\m,2.0) {\textbf{II}\; PBMC10k, BEAR-GRN set-up};
+  \draw[-{Latex[length=2mm]},thick,gray!70] (0,0) -- (4.25*\m,0);
+  \foreach \x/\lab in {0/Aug,1/Sep,2/Oct,3/Nov,4/Dec}{
+     \draw[gray!70] (\x*\m,0.1) -- (\x*\m,-0.1) node[below,text=gray!70!black,font=\tiny]{1 \lab};}
+  \foreach \x/\n/\l in {0.35/1/0, 1.33/2/0, 1.57/3/1, 2.15/4/0, 2.30/5/1, 2.53/6/0, 2.73/7/1, 3.40/8/0, 3.63/9/1, 3.97/10/0}{
+     \draw[gray!60] (\x*\m,0) -- (\x*\m,0.28+0.3*\l);
+     \node[circle,fill=black,text=white,inner sep=0.6pt,minimum size=9pt,font=\tiny\bfseries] at (\x*\m,0.28+0.3*\l) {\n};}
+\end{tikzpicture}\\[2pt]
+\begin{minipage}{\linewidth}\scriptsize
+\begin{tabularx}{\linewidth}{@{}r@{\;}X r@{\;}X@{}}
+\textbf{1} & 2--22 Aug: two-stage curriculum on K562; catastrophic forgetting found &
+\textbf{6} & 17 Oct: scMultiomeGRN, 12 cell types: 0.935 vs 0.919 AUPR \\
+\textbf{2} & 11 Sep: EPR and cross-tier hard-negative bugs fixed; RP-weighted ATAC; Geneformer &
+\textbf{7} & 22--24 Oct: 38 simple baselines; degree-matched test \\
+\textbf{3} & 18 Sep: size sweep (h384/l2); seeded initialisation &
+\textbf{8} & 13 Nov: degree-test bug fixed (0.878 $\to$ 0.779); held-out-TF split \\
+\textbf{4} & 30 Sep--9 Oct: leaks 1 and 2 fixed; zero-leak guard &
+\textbf{9} & 20 Nov: ATAC ablations; simple and label-free models on BEAR-GRN \\
+\textbf{5} & 10 Oct: BEAR-GRN model M3 selected by the pre-registered rule &
+\textbf{10} & 29 Nov--4 Dec: LINGER re-run on PBMC10k; within-TF ranking loss \\
+\end{tabularx}
+\end{minipage}
+\caption{Timeline of the work covered by this report: the four phases (bars) and the main events (numbered).
+Sources: weekly updates 06--08, the advisor decks of 10 Oct, 17 Oct, 24 Oct, 14 Nov and 4 Dec, and the git history.}
+\label{fig:timeline}
+\end{figure}
+
+\paragraph{Zero-leak rule} Every number reported as current in this document comes from a run with no test$\to$train
+leakage: evaluation negatives are excluded from the training negative pool, and all prior graphs are built without
+labels. Leaky numbers appear only in \cref{tab:audit} and are marked as such.
+
+% =====================================================================================
+\section{The MeVD-GRN model}\label{sec:model}
+
+MeVD-GRN (\cref{fig:arch}; class \texttt{MEvDGRN}, \texttt{src/\allowbreak{}models/\allowbreak{}mevd\_grn.py}) builds one RNA and one ATAC
+embedding per gene with two graph neural network towers and scores a directed pair (TF $i$, target $j$) with a
+role-aware bilinear decoder.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[
+  font=\scriptsize,
+  box/.style={draw=#1!75!black,fill=#1!10,rounded corners=2pt,align=center,inner sep=3pt,line width=0.5pt,
+              minimum height=1.0cm,text width=2.5cm},
+  box/.default=oigrey,
+  arr/.style={-{Latex[length=1.7mm]},line width=0.55pt,gray!65!black},
+  hdr/.style={font=\scriptsize\bfseries,text=gray!35!black}]
+  % inputs
+  \node[hdr] at (1.4,6.05) {inputs (per gene)};
+  \node[box=oipurple] (fm)   at (1.4,5.2)  {\textbf{Geneformer-V2}\\frozen 768-d};
+  \node[box=oiblue]   (rna)  at (1.4,3.85) {\textbf{RNA}\\mean, var, detection};
+  \node[box=oiorange] (atac) at (1.4,2.2)  {\textbf{ATAC}\\RP activity (3)\\openness (4)};
+  \node[box=oigrey]   (sig)  at (1.4,0.55) {\textbf{Co-expression}\\signature $s_g$ (50-d)};
+  % encoders
+  \node[hdr] at (4.85,6.05) {encoders};
+  \node[box=oiblue,text width=2.6cm]   (erna)  at (4.85,4.5) {RNA MLP $\to h$\\+ Geneformer MLP};
+  \node[box=oiorange,text width=2.6cm] (eatac) at (4.85,2.2) {ATAC MLP $\to h$};
+  % towers
+  \node[hdr] at (8.2,6.05) {GNN towers ($h=384$)};
+  \node[box=oiblue,text width=2.75cm]   (grna)  at (8.25,4.5) {\textbf{RNA tower}\\2 SAGEConv layers};
+  \node[box=oiorange,text width=2.75cm] (gatac) at (8.25,2.2) {\textbf{ATAC tower}\\2 SAGEConv layers};
+  \node[draw=oigreen!70!black,dashed,rounded corners=3pt,inner sep=5pt,fit=(grna)(gatac)] (gnn) {};
+  % relations
+  \node[box=oigreen,text width=5.3cm,minimum height=0.9cm] (rel) at (6.7,0.4)
+       {\textbf{Label-free relations} (message passing)\\co-expression kNN, $k=20$\\
+        TF-candidate graph: top 500 genes per TF};
+  % decoder
+  \node[hdr] at (13.05,6.05) {pair score (TF $i$, target $j$)};
+  \node[draw=black!70,fill=gray!5,rounded corners=2pt,minimum width=4.5cm,minimum height=5.2cm] (dec) at (13.05,3.15) {};
+  \node[anchor=north,align=center,text width=4.4cm] at (13.05,5.65) {\textbf{Role-aware decoder}\\[4pt]
+    $a_j=\sigma\!\left(W_a h^{\mathrm{atac}}_j\right)$\\
+    $z_j = h^{\mathrm{rna}}_j \odot a_j$\\[4pt]
+    $\ell_{ij} = \left(h^{\mathrm{rna}}_i\right)^{\!\top} W z_j \;+\; w_c\, s_i^{\top}s_j$\\
+    $\qquad\;\; +\; w_o^{\top}\mathrm{open}_j + b$\\[5pt]
+    {\color{oired}\textbf{BEAR-GRN M3 add-ons}}\\
+    {\color{oired}$+\;w_h \log\!\left(1+\deg^{\mathrm{in}}_{\mathrm{train}}(j)\right)$}\\
+    {\color{oired}$+\;w_m^{\top}\,\mathrm{motif}(i,j)$}\\[6pt]
+    $p(i\to j)=\sigma(\ell_{ij})$};
+  % arrows
+  \draw[arr] (fm.east) -| (erna.north);
+  \draw[arr] (rna.east) -- ++(0.5,0) |- ([yshift=-2.5mm]erna.west);
+  \draw[arr] (atac.east) -- (eatac.west);
+  \draw[arr] (erna) -- (grna);
+  \draw[arr] (eatac) -- (gatac);
+  \draw[arr] (grna.east) -- node[above,font=\tiny]{$h^{\mathrm{rna}}$} (grna.east -| dec.west);
+  \draw[arr] (gatac.east) -- node[above,font=\tiny]{$h^{\mathrm{atac}}$} (gatac.east -| dec.west);
+  \draw[arr] (sig.east) -- (sig.east -| rel.west);
+  \draw[arr,dashed] ([xshift=-3mm]atac.south east) -- ++(0,-0.3) -| node[pos=0.25,above,font=\tiny]{accessibility gate} ([xshift=-20mm]rel.north);
+  \draw[arr] (rel.north -| gnn.south) -- (gnn.south);
+  \draw[arr] (sig.south) -- ++(0,-0.4) -| node[pos=0.8,below,font=\tiny]{$s_i^{\top}s_j$} ([xshift=-14mm]dec.south);
+\end{tikzpicture}
+\caption{MeVD-GRN as implemented (directed TF$\to$target version used on SC-MO-GRN-DB, BEAR-GRN and PBMC10k;
+\texttt{src/\allowbreak{}models/\allowbreak{}mevd\_grn.py}). Each GNN layer applies one SAGEConv per relation and sums
+them. Graphs are used only for message passing, so the decoder can score any TF--gene pair. Red terms are the BEAR-GRN
+add-ons of the selected M3 model; the in-degree counts only the training TFs of the cross-fitting fold. The undirected
+TF--TF version (scMultiomeGRN) fuses the two towers into one TF embedding, adds the fold's training links as a third
+relation, and replaces the decoder with a symmetric MLP on $[h_u\odot h_v,\,|h_u-h_v|,\,h_u+h_v]$, so that
+$\mathrm{score}(u,v)=\mathrm{score}(v,u)$.}
+\label{fig:arch}
+\end{figure}
+
+\paragraph{Inputs} Per gene: RNA summary statistics (mean, variance, detection rate); ATAC as a distance-weighted
+regulatory potential ($\exp(-d/10\,\mathrm{kb})$ over peaks) with the same three statistics; a 4-d openness descriptor
+of the locus; a 50-d co-expression signature $s_g$ from a truncated SVD, so that $s_i^\top s_j$ approximates the
+Pearson correlation; and the frozen 768-d input embedding of Geneformer-V2~\cite{theodoris2023geneformer} (77\% of
+K562 genes are covered).
+
+\paragraph{Graphs and towers} Two label-free relations drive message passing: a symmetric co-expression kNN graph
+($k=20$) and a TF-candidate graph that links each TF to its 500 most similar genes among accessible ones. A JASPAR motif
+relation exists but is off in every headline run. Each tower applies two layers of one SAGEConv per relation, summed,
+with LayerNorm, GELU, dropout and residual connections; RNA and ATAC have separate towers.
+
+\paragraph{Decoder and training} The target's ATAC embedding gates its RNA embedding per dimension (accessibility as a
+permission signal), and a full $h\times h$ bilinear form scores the TF against the gated target. Training uses
+weighted binary cross-entropy, AdamW with cosine schedule, full-graph re-encoding per batch and early stopping on
+validation AUPR. On SC-MO-GRN-DB the label tiers are trained either sequentially (ChIP localisation, then
+perturbation, with replay) or jointly (\emph{all\_at\_once}). The chosen size is $h=384$ with 2 GNN layers
+(3,257,479 parameters with Geneformer), from a sweep of five sizes made before the leak fixes (dual-tier AUPR 0.9515--0.9638; h384/l2 0.9628).
+The December variant adds same-TF negatives and a within-TF ranking loss
+$\mathcal{L}=\mathrm{softplus}(-(s_{tg}-s_{tg'}))$ over two non-links $g'$ of the same TF (\cref{sec:bear-retrain}).
+
+% =====================================================================================
+\section{Phase I: SC-MO-GRN-DB and the leakage audit (August--October)}\label{sec:phase1}
+
+The first phase trained MeVD-GRN on K562 (22,943 genes, 225 TFs; about 1.17\,M localisation, 230\,k perturbation and
+27\,k dual-evidence pairs) from SC-MO-GRN-DB~\cite{valensi2026scmogrndb}, with a two-stage curriculum and the dual
+tier (ChIP $\cap$ perturbation) held out as a zero-shot test. August runs showed catastrophic forgetting (localisation
+AUROC 0.290 after stage 2 without replay; 0.736 with replay plus a consolidation stage) and an ablation autopsy in
+which only the GNN survived ablation. A systematic audit then found the problems in \cref{tab:audit}.
+
+\begin{table}[t]
+\centering\small
+\caption{Bugs and leaks found in Phase I and their effect. Leak 1 and leak 2 are test$\to$train leaks; numbers
+before their fix are not used anywhere else in this report. Sources: \texttt{archive/\allowbreak{}weekly\_updates/\allowbreak{}},
+\texttt{archive/\allowbreak{}experiments/\allowbreak{}leakfix\_rerun.md}, \texttt{labelfree\_graph\_rerun.md}.}
+\label{tab:audit}
+\begin{tabularx}{\linewidth}{@{}l l X X@{}}
+\toprule
+Date & Problem & What it did & Effect of the fix \\
+\midrule
+Aug & Per-tier independent splits & 85.8\% of dual "test" pairs were training pairs of another tier & one global
+pair-level split for all tiers \\
+11 Sep & EPR normalisation & early precision normalised by the genome-wide pair count & EPR 272.5 $\to$ 4.75 (AUROC/AUPR
+unchanged) \\
+11 Sep & Cross-tier hard negatives & stage-2 negatives drawn from the val/test positives of stage 1 & localisation AUROC
+0.33 $\to$ 0.51; dual AUPR 0.558 $\to$ 0.870 \\
+18 Sep & Unseeded initialisation & ``seed 42'' runs were not reproducible & seeded; results unchanged \\
+30 Sep & \textbf{Leak 1}: eval negatives in pool & all val/test negatives were used as training negatives & all\_at\_once
+perturbation AUPR $-0.123$, dual $-0.050$ \\
+8--9 Oct & \textbf{Leak 2}: label-dependent graph & no val/test positive was a TF-candidate edge, vs 2.8--3.0\% of
+negatives & $\le$0.003 AUPR, localisation $-0.013$; hard guard (\texttt{leak\_guard.py}) \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{table}[t]
+\centering\small
+\caption{K562, zero-leak results (both leaks fixed; seeds 42--45, mean). AUPR / AUROC per evidence tier. The dual tier
+is never trained on in the curriculum (zero-shot). scMultiomeGRN is the group's adaptation to the TF$\to$gene task
+(full 2000-epoch DDP run, one seed). Source: \texttt{archive/\allowbreak{}experiments/\allowbreak{}labelfree\_graph\_rerun.md} \S5.2b.}
+\label{tab:k562}
+\begin{tabular}{@{}lccc@{}}
+\toprule
+Method & Localisation (ChIP) & Perturbation & Dual (ChIP $\cap$ pert.) \\
+\midrule
+MeVD-GRN, two-stage curriculum & 0.730 / 0.751 & \best{0.814} / \best{0.960} & \best{0.954} / \best{0.990} \\
+MeVD-GRN, all\_at\_once & \best{0.953} / \best{0.947} & 0.582 / 0.883 & \second{0.902} / \second{0.979} \\
+scMultiomeGRN (adapted) & \second{0.906} / \second{0.914} & \second{0.655} / \second{0.919} & 0.847 / 0.971 \\
+GRNBoost2 (RNA only) & 0.535 / -- & 0.206 / -- & 0.173 / -- \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\Cref{tab:k562} gives the final zero-leak K562 numbers. The curriculum and joint training trade off against each
+other (joint training is best on localisation, the curriculum on perturbation and the zero-shot dual tier), and the
+September claim that all\_at\_once wins all three tiers was a misreading, corrected on 8 October. In runs made before the leak fixes (so only the direction is informative), Geneformer helped within K562 (dual AUPR
+0.881 $\to$ 0.949) but hurt transfer to unseen cell types (K562$\to$MCF7 0.758 $\to$ 0.597).
+Because data and labels both come from the resource the model was trained on, these results cannot show
+generalisation, which motivated the external benchmarks below.
+
+% =====================================================================================
+\section{Evaluation methodology for the external benchmarks}\label{sec:metrics}
+
+\Cref{tab:benchmarks} summarises the three benchmarks. Each was scored with the benchmark's own code (or a verified
+port) and own split, and supervised MeVD-GRN runs never saw a label of an evaluated TF where the benchmark scores
+TFs.
+
+\begin{table}[t]
+\centering\small
+\caption{External benchmarks. ``Hub control'' lists the degree-controlled metrics computed on each.}
+\label{tab:benchmarks}
+\begin{tabularx}{\linewidth}{@{}l X X X@{}}
+\toprule
+ & scMultiomeGRN~\cite{scmgrn2025} & BEAR-GRN~\cite{bear2026} & PBMC10k / LINGER~\cite{linger2024} \\
+\midrule
+Task & undirected TF--TF link prediction & directed TF$\to$gene, 9 datasets & TF$\to$gene, 4 cell types \\
+Ground truth & motif in open promoter (from the same ATAC) & ChIP, knockout (KO), union, intersection & 19 Cistrome ChIP
+datasets (top-1000 genes) \\
+Split / protocol & official 10 folds; also a held-out-TF split & TF-disjoint 5-fold cross-fitting (ours) &
+CollecTRI labels, evaluation TFs removed \\
+Own metric & AUROC, AUPR on the test fold & AUROC on own edges, AUPRC on the full universe & AUROC, AUPR ratio \\
+Hub control & degree-matched, caliper-matched & + per TF, covariate-adjusted, degree-corrected & TF-swap, ATAC
+ranker \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\paragraph{Hub-controlled metrics} Let $\deg(g)$ be a target's in-degree among the training TFs of the fold (never the
+scored TF's own labels).
+\emph{Degree-matched AUROC} pairs each test link $(t,g)$ with a non-link $(t,g')$ of the same TF and the nearest
+degree. \emph{Caliper-matched AUROC} keeps a pair only if $|\log\deg(g)-\log\deg(g')|\le 0.1$ and drops the link
+otherwise (caliper matching~\cite{rosenbaum1985,austin2011}). The \emph{covariate-adjusted AUROC}~\cite{janes2009} is
+the AUROC within (TF $\times$ 20 in-degree group) cells, weighted by links. The \emph{degree-corrected AUROC}
+draws non-links with the links' endpoint-degree distributions~\cite{aiyappa2025}. The \emph{AUROC per TF} averages
+each TF's own AUROC. A model that only ranks popular targets first scores about 0.5 on the caliper-matched and
+covariate-adjusted tests. On BEAR-GRN all of these are computed over every ground-truth pair, with pairs a method does
+not output scored 0; this differs from BEAR-GRN's own AUROC, which uses only the edges a method outputs.
+
+% =====================================================================================
+\section{scMultiomeGRN benchmark: TF--TF links (October--November)}\label{sec:scmgrn}
+
+\paragraph{Setup} 9 fetal-lung and 3 haematopoiesis cell types; the official 10-fold split (seed 666, byte-identical
+to the official code) and \texttt{metric\_fn}; the unmodified official scMultiomeGRN code re-run on regenerated ground
+truth reproduces the paper (lung AUROC / AUPR 0.920 / 0.784 vs 0.924 / 0.789 published). MeVD-GRN was changed to the
+native undirected task; headline numbers are on the held-out test fold, 5 seeds.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{figures/scmgrn.pdf}
+\caption{scMultiomeGRN benchmark. (a) Test-fold AUPR per cell type: MeVD-GRN is ahead of the official scMultiomeGRN
+code on 11 of 12 cell types, but logistic regression on the two TFs' training-link counts is close behind
+everywhere. (b) Mean AUROC on the standard test, the degree-matched test and the caliper-matched test: all models
+converge towards chance under hub control. Sources: \texttt{docs/\allowbreak{}results/\allowbreak{}scmgrn/\allowbreak{}cmp\_\{lung,hema\}.json},
+\texttt{final/\allowbreak{}official\_vs\_scmultiomegrn.md}.}
+\label{fig:scmgrn}
+\end{figure}
+
+\begin{table}[t]
+\centering\small
+\caption{scMultiomeGRN benchmark, official split, mean over 12 cell types (AUPR / AUROC; random AUPR 0.500). The
+degree-matched values of MeVD-GRN replace the 0.878 / 0.857 of the 24 October deck (evaluation bug, fixed 13 Nov).
+Source: \texttt{docs/\allowbreak{}results/\allowbreak{}scmgrn/\allowbreak{}final/\allowbreak{}official\_vs\_scmultiomegrn.md}.}
+\label{tab:scmgrn}
+\begin{tabular}{@{}lccc@{}}
+\toprule
+Method & Test fold & Degree-matched & Caliper-matched \\
+\midrule
+MeVD-GRN (5 seeds) & \best{0.935} / \best{0.924} & \best{0.779} / \best{0.708} & \best{0.606} / 0.560 \\
+scMultiomeGRN (official code) & 0.919 / 0.913 & 0.708 / 0.651 & 0.536 / 0.524 \\
+DeepTFni & 0.882 / 0.871 & 0.711 / 0.647 & 0.568 / 0.517 \\
+GENELink & 0.902 / 0.901 & 0.674 / 0.627 & 0.553 / 0.537 \\
+\midrule
+Degree product of training links (no fit) & 0.924 / 0.912 & 0.724 / 0.653 & 0.542 / 0.506 \\
+Logistic regression on two link counts & 0.931 / 0.919 & 0.744 / 0.671 & 0.546 / 0.507 \\
+Beta-model (one parameter per TF)~\cite{chatterjee2011} & \second{0.934} / \second{0.920} & \second{0.768} / \second{0.695} & 0.583 / 0.541 \\
+Latent-space model, 4 dims~\cite{hoff2002} & 0.614 / 0.679 & \phantom{0.000}-- / 0.625 & \phantom{0.000}-- / \second{0.566} \\
+Low-rank SVD of training links & 0.717 / 0.675 & 0.608 / 0.562 & \second{0.600} / \best{0.567} \\
+Geneformer cosine (no labels) & 0.529 / 0.529 & 0.561 / 0.525 & 0.552 / 0.516 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\Cref{tab:scmgrn,fig:scmgrn} show the result. MeVD-GRN beats scMultiomeGRN on the official test (0.935 vs 0.919 AUPR,
+pooled paired test $p=3\times10^{-15}$), but rules that only count training links do almost as well: a beta-model with
+one parameter per TF reaches 0.934 and a 4-parameter logistic regression 0.931. Label-free expression and
+accessibility statistics are at chance ($\le 0.529$ AUPR), because the answer key is a motif scan, not a co-expression
+network. Under the caliper every model is close to chance, and the best values belong to the latent-space model (0.566)
+and the low-rank SVD (0.567), not to MeVD-GRN (0.560).
+
+\paragraph{Held-out TFs} On a TF-disjoint split (test TFs never seen in training) MeVD-GRN scores AUROC 0.753 on pairs
+with one unseen TF, below the link-count rule (0.779) and every network model (0.772--0.778); on pairs of two unseen
+TFs every model is near chance (MeVD-GRN 0.529); caliper-matched on one-unseen pairs no method exceeds 0.528 (MeVD-GRN
+0.487).
+
+\begin{table}[t]
+\centering\small
+\caption{What carries the score on the scMultiomeGRN benchmark (official split, 12 cell types, AUPR / caliper-matched
+AUROC). MeVD-GRN ablations: 3 seeds. Sources: \texttt{final/\allowbreak{}official\_vs\_scmultiomegrn.md}; 4 Dec deck, slides 17--18.}
+\label{tab:scmgrn-abl}
+\resizebox{\linewidth}{!}{\begin{tabular}{@{}lcc@{\hspace{1.4em}}lcc@{}}
+\toprule
+scMultiomeGRN variant & AUPR & Caliper & MeVD-GRN variant & AUPR & Caliper \\
+\midrule
+Full model (ATAC + RNA) & \second{0.919} & \best{0.524} & Full model & \best{0.935} & 0.560 \\
+ATAC removed (RNA only) & 0.916 & 0.511 & Every ATAC input removed & \best{0.935} & 0.560 \\
+ATAC shuffled across TFs & 0.918 & \best{0.524} & ATAC shuffled across genes & \best{0.935} & \best{0.565} \\
+RNA removed (ATAC only) & 0.916 & 0.522 & No Geneformer & 0.922 & 0.559 \\
+Without pair histograms & \best{0.920} & \second{0.523} & No GNN & 0.934 & \second{0.562} \\
+Without the known-links graph & 0.826 & 0.501 & Floor (no FM/ATAC/GNN/graph) & 0.633 & 0.501 \\
+STRING instead of known links & 0.781 & 0.496 & Floor + Geneformer & 0.931 & 0.552 \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\paragraph{What carries the score} \Cref{tab:scmgrn-abl}: removing or shuffling ATAC changes neither model. For
+scMultiomeGRN only its input graph of known links matters (AUPR 0.919 $\to$ 0.826; blood 0.919 $\to$ 0.585), and that
+graph is 90\% of the ATAC-derived answer key. For MeVD-GRN the floor model collapses to 0.633 and Geneformer alone
+restores 0.931. In the lung data the ``scRNA'' matrix is gene-body accessibility from the same sci-ATAC experiment, so
+only blood is a clean RNA-vs-ATAC test, and there RNA only equals the full model. The paper's single-modality result
+(lymphoid ATAC only 0.79 / 0.66, scRNA only 0.38 / 0.44 AUROC / AUPR) was not reproduced with the official code's
+modality switch.
+
+% =====================================================================================
+\section{BEAR-GRN: directed TF$\to$gene inference on 9 datasets}\label{sec:bear}
+
+\paragraph{Reproduction of the benchmark} BEAR-GRN~\cite{bear2026} evaluates 9 methods (CellOracle, DIRECT-NET, FigR,
+GRaNIE, LINGER, Pando-GLM, Pando-XGB, SCENIC+, TRIPOD) on 9 datasets (K562, two macrophage buffers, iPS, four mouse
+embryo samples, naive mESC) against ChIP, KO, union and intersection ground truths. Its R scoring code was ported to
+Python (\texttt{src/\allowbreak{}benchmarks/\allowbreak{}bear\_metrics.py}) and checked against the paper on the released networks of all 8
+scored methods (DIRECT-NET has no score column) over every dataset $\times$ ground truth, 216 cells in total. In 208
+cells the AUPRC agrees within 0.0006 and the edge and positive counts are identical in 206 (the other two: 10 of
+${\sim}182$\,k GRaNIE edges with ``NA'' gene names). AUROC agrees within 0.01 in 182 of 208 cells; the larger gaps
+occur where there are few positives (e.g.\ 3 positives for SCENIC+ on K562 intersection), because BEAR-GRN's AUROC uses
+one random 1:1 down-sampling that cannot be reproduced bit-for-bit outside R. The remaining 8 cells (naive mESC KO) were
+not scored: that ground-truth file has a trailing space after every target name, which the port does not strip.
+
+\paragraph{Trivial baselines} On K562 ChIP, emitting a constant score for every measured pair already gives AUPRC
+0.431, equal to the best published method (LINGER 0.430): the universe includes all 27,747 ground-truth targets, but
+only 10,012 genes are measured, so being measured is predictive. A TF-disjoint target in-degree ranker reaches AUROC /
+AUPRC 0.652 / 0.484 and beats every released method on K562 ChIP and union. A fair win therefore has to beat the
+in-degree ranker as well as LINGER.
+
+\paragraph{Protocol for a supervised model} BEAR-GRN excluded supervised methods because training and evaluating on
+the same label class would inflate the scores. MeVD-GRN therefore uses TF-disjoint 5-fold cross-fitting: for each fold,
+every label of the fold's TFs is removed from every label source, the model scores the fold's TFs, and the five blocks
+are concatenated into one network scored once (an assertion checks the disjointness on every run). Regime L1 trains on
+the cell type's own SC-MO-GRN-DB labels of the other TFs; regime L2 uses only a non-cell-type ChIP compendium with all
+ground-truth TFs removed. Four candidates were pre-registered and compared on K562 inner-validation AUPR (natural
+distribution): M0 degree-matched negatives 0.5255, M1 uniform negatives 0.5447, M2 + hub term 0.5387, M3 + hub term +
+TF-motif pair features 0.5532. The rule selected M3, which was then frozen for all datasets.
+
+\paragraph{BEAR-GRN's own metric} With seeds 42--44 (42--43 on 3 datasets), MeVD-GRN M3 beats LINGER in 33 of 52
+dataset $\times$ ground truth $\times$ metric cells, every released method in 21, and the in-degree ranker in 23; the
+pre-registered win rule (above LINGER, in-degree and coverage) holds in 16. On ChIP it has a higher AUPRC than LINGER on
+all 9 datasets (K562 0.473 vs 0.430), but the in-degree ranker is above MeVD-GRN in AUROC on 7 of 9.
+
+\subsection{Hub control}\label{sec:bear-hub}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{figures/bear_hub_collapse.pdf}
+\caption{BEAR-GRN, ChIP ground truth, mean over 9 datasets. Without hub control the target in-degree rule leads
+(AUROC 0.610, per TF 0.717). Under the caliper and the covariate adjustment all released methods are at 0.501--0.511,
+in-degree drops to 0.525 / 0.532, and the logistic regression and the retrained MeVD-GRN are on top. Source:
+\texttt{docs/\allowbreak{}results/\allowbreak{}bear/\allowbreak{}matched.csv}.}
+\label{fig:bear-hub}
+\end{figure}
+
+\begin{table}[t]
+\centering\small
+\caption{BEAR-GRN under hub control, ChIP ground truth, 9 datasets. Every method is scored on the same pairs;
+non-output pairs score 0. Covariate = target in-degree over all labels (ChIP and KO) of the fold's training TFs; see
+\cref{tab:bear-cov} for why these ChIP matched values are probably slightly too high. MeVD-GRN headline: seeds 42--46;
+the retrained rows: seeds 42--44. Simple models use the same folds and 20 interpretable pair features. Source:
+\texttt{docs/\allowbreak{}results/\allowbreak{}bear/\allowbreak{}matched.csv}; 4 Dec deck, slides 6, 23, 29.}
+\label{tab:bear}
+\setlength{\tabcolsep}{3.3pt}\begin{tabular}{@{}lcccccc@{}}
+\toprule
+Method & AUROC & per TF & deg.-matched & caliper & cov.-adj. & deg.-corr. \\
+\midrule
+LINGER (released) & 0.520 & 0.519 & 0.515 & 0.507 & 0.511 & 0.507 \\
+CellOracle (released) & 0.519 & 0.512 & 0.510 & 0.510 & 0.510 & 0.509 \\
+TRIPOD (released) & 0.532 & 0.508 & 0.509 & 0.509 & 0.510 & 0.507 \\
+Other 5 released (column max) & 0.510 & 0.506 & 0.506 & 0.504 & 0.505 & 0.503 \\
+$|$Pearson $r|$ & 0.505 & 0.505 & 0.509 & 0.503 & 0.503 & 0.505 \\
+GRNBoost2 & 0.508 & 0.501 & 0.504 & 0.504 & 0.505 & 0.513 \\
+DeepSEM (label-free)~\cite{shu2021deepsem} & 0.514 & 0.526 & 0.531 & 0.511 & 0.511 & 0.513 \\
+Target in-degree (training TFs) & \best{0.610} & \best{0.717} & 0.516 & 0.525 & 0.532 & \best{0.580} \\
+\midrule
+MeVD-GRN M3 (headline) & 0.576 & 0.662 & 0.523 & 0.524 & 0.537 & 0.553 \\
+MeVD-GRN, L2 (no cell-type labels) & 0.508 & 0.516 & 0.512 & 0.497 & 0.497 & 0.492 \\
+MeVD-GRN, same-TF negatives & \second{0.596} & 0.679 & 0.542 & 0.542 & 0.554 & 0.562 \\
+MeVD-GRN, same-TF neg. + rank loss & 0.593 & 0.686 & 0.553 & \second{0.552} & \second{0.567} & 0.564 \\
+\midrule
+Logistic regression, all 20 features & 0.573 & \second{0.715} & 0.531 & 0.537 & \best{0.569} & \second{0.573} \\
+Logistic regression, cell data (20 par.) & 0.520 & 0.584 & \best{0.579} & \best{0.560} & 0.561 & 0.545 \\
+Gradient boosting, cell data only & 0.542 & 0.636 & \second{0.571} & 0.553 & 0.564 & 0.555 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\Cref{fig:bear-hub,tab:bear} show the central result. Without hub control the in-degree rule is the best "method" on
+BEAR-GRN ChIP. Under the caliper no released method exceeds 0.510 (CellOracle), and the headline MeVD-GRN (0.524) is
+level with in-degree (0.525). The models that do better rank genes \emph{within} a TF: a 20-parameter logistic
+regression on cell-data features (in-degree excluded) reaches 0.560 caliper-matched, and MeVD-GRN retrained with the
+same objective reaches 0.552 (\cref{sec:bear-retrain}). The per-dataset picture (\cref{fig:bear-pd}) is consistent: the
+logistic regression is highest on 7 of 9 datasets, and iPS (75 ChIP TFs, 4,808 genes) is at chance for every method.
+Without cell-type labels (L2) MeVD-GRN is at chance (0.497).
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{figures/bear_per_dataset.pdf}
+\caption{Caliper-matched AUROC per BEAR-GRN dataset (ChIP). ``Best released'' is the maximum over the 8 scored
+methods on that dataset. Source: \texttt{docs/\allowbreak{}results/\allowbreak{}bear/\allowbreak{}matched\_per\_dataset.csv}.}
+\label{fig:bear-pd}
+\end{figure}
+
+\paragraph{Knockout ground truth} On the 5 datasets with KO labels (\cref{tab:bear-ko}), MeVD-GRN leads the released methods and the
+label-free scores on the caliper-matched AUROC (0.546).
+That lead is a hub effect of the KO network itself: the in-degree counted over KO labels alone scores 0.693
+caliper-matched under the all-label covariate. With the KO-label in-degree as covariate, every MeVD-GRN version falls
+to chance (0.497--0.501), while an LDA on cell-data features trained on KO labels only keeps 0.539 (0.550 covariate-adjusted), the largest signal
+left beyond hubness on KO.
+
+\begin{table}[t]
+\centering\small
+\caption{BEAR-GRN, knockout ground truth (5 datasets): the same scores under two covariates. Left: in-degree over all
+labels of the training TFs (as in \cref{tab:bear}). Right: in-degree over their KO labels only. Source: 4 Dec deck,
+slides 7, 25 and 30.}
+\label{tab:bear-ko}
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+ & \multicolumn{2}{c}{Covariate: all labels} & \multicolumn{2}{c}{Covariate: KO labels} \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}
+Score & caliper & cov.-adjusted & caliper & cov.-adjusted \\
+\midrule
+In-degree over KO labels only (no fit) & \second{0.693} & 0.706 & 0.500 & 0.514 \\
+In-degree over all labels & 0.496 & 0.501 & 0.477 & 0.476 \\
+$|$Pearson $r|$ & 0.545 & 0.547 & 0.516 & 0.517 \\
+MeVD-GRN M3 (headline) & 0.546 & 0.580 & 0.501 & 0.503 \\
+MeVD-GRN, same-TF neg. + rank loss & 0.534 & 0.556 & 0.497 & 0.499 \\
+Logistic regression, all 20 features, KO labels only & \best{0.694} & \second{0.710} & 0.508 & \second{0.548} \\
+LDA, cell data only, KO labels only & 0.618 & 0.635 & \best{0.539} & \best{0.550} \\
+LDA, all 20 features, KO labels only & 0.692 & \best{0.711} & \second{0.509} & \best{0.552} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[t]
+\centering\small
+\caption{Check of the covariate on K562 ChIP (seed-42 folds): the ChIP matched tests of \cref{tab:bear} use the
+in-degree over all labels; here the covariate is the in-degree over the training TFs' ChIP labels only. Source: 4 Dec
+deck, slide 8.}
+\label{tab:bear-cov}
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+ & \multicolumn{2}{c}{Covariate: all labels} & \multicolumn{2}{c}{Covariate: ChIP labels} \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}
+Score & caliper & cov.-adjusted & caliper & cov.-adjusted \\
+\midrule
+In-degree over ChIP labels (new covariate) & \best{0.610} & \best{0.667} & 0.526 & 0.529 \\
+In-degree over all labels (old covariate) & 0.520 & 0.522 & 0.521 & 0.511 \\
+MeVD-GRN, same-TF neg. + rank loss & 0.564 & \second{0.601} & \second{0.535} & \best{0.549} \\
+Logistic regression, cell data only & \second{0.580} & 0.584 & \best{0.539} & \second{0.535} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Which labels the covariate counts} \Cref{tab:bear-cov}: on K562 the all-label covariate does not control
+ChIP hubness (the ChIP-label in-degree scores 0.610 caliper-matched under it). With the ChIP-label covariate, the
+retrained MeVD-GRN falls from 0.564 to 0.535 caliper-matched and the logistic regression from 0.580 to 0.539; both stay
+above the covariate itself (0.526), so a smaller TF-specific signal remains. Until all 9 datasets are re-scored with
+the ChIP-label covariate, the ChIP matched numbers of \cref{tab:bear} are probably 0.03--0.05 too high.
+
+\subsection{Does ATAC help?}\label{sec:bear-atac}
+
+MeVD-GRN uses ATAC in four places (ATAC features, promoter openness, the motif pair features and the accessibility gate
+of the TF-candidate graph). Removing all four, or giving every gene another gene's ATAC values, changes nothing on
+ChIP (caliper-matched 0.523 / 0.521 / 0.522 for full / removed / shuffled; caliper pair win rate full minus removed
+$+0.000$ [$-0.004$, $+0.004$], $p=0.94$). LINGER (LingerGRN 1.110) was re-run end-to-end on BEAR-GRN's own input
+matrices for the four human datasets (5 runs; LINGER's bulk reference is human only) with full data, ATAC peaks
+shuffled across the genome, and ATAC fully randomised: caliper-matched 0.520 / 0.522 / 0.521 (\cref{fig:bear-atac}).
+On BEAR-GRN's own metric the differences between conditions go both ways and are within run-to-run noise. The paper's
+``ATAC-gene shuffle'' permutes RNA and ATAC together, so it does not test ATAC alone.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{figures/bear_atac.pdf}
+\caption{ATAC ablation on BEAR-GRN (ChIP). Left: MeVD-GRN with all ATAC inputs, with every ATAC route removed, and
+with ATAC shuffled across genes. Right: full LINGER re-runs on BEAR-GRN's inputs with intact, genome-shuffled and fully
+randomised peaks (Macrophage S1 two seeds, Macrophage S2, K562, iPS). Source: \texttt{docs/\allowbreak{}results/\allowbreak{}bear/\allowbreak{}matched.csv}.}
+\label{fig:bear-atac}
+\end{figure}
+
+\subsection{MeVD-GRN retrained with a within-TF objective}\label{sec:bear-retrain}
+
+The headline model draws a negative's TF by out-degree and its target by in-degree independently, which teaches it the
+target-popularity prior that the hub-controlled metrics remove. Two changes target the within-TF ranking those
+metrics measure: \emph{same-TF negatives} (non-links of the same TF in proportion to its links) and a \emph{within-TF
+ranking loss} (each training link is paired with two non-links of the same TF). Paired TF-level bootstrap differences
+(2,000 resamples, seeds 42--44) are in \cref{tab:boot}.
+
+\begin{table}[t]
+\centering\small
+\caption{Paired TF-bootstrap differences on BEAR-GRN ChIP (A $-$ B, [95\% CI], $p$). Source: 4 Dec deck, slide 31;
+\texttt{docs/\allowbreak{}results/\allowbreak{}bear/\allowbreak{}bootstrap$\ast$.csv}.}
+\label{tab:boot}
+\resizebox{\linewidth}{!}{\begin{tabular}{@{}llll@{}}
+\toprule
+A & B & Caliper pair win rate & Covariate-adjusted AUROC \\
+\midrule
+Same-TF negatives & Headline & $+0.020$ [0.014, 0.027], $p<0.001$ & $+0.019$ [0.012, 0.025], $p<0.001$ \\
++ ranking loss & Same-TF negatives & $+0.013$ [0.007, 0.018], $p<0.001$ & $+0.013$ [0.007, 0.018], $p<0.001$ \\
++ ranking loss & Headline & $+0.033$ [0.026, 0.040], $p<0.001$ & $+0.031$ [0.024, 0.038], $p<0.001$ \\
+Logistic regression & + ranking loss & $-0.011$ [$-0.021$, $-0.002$], $p=0.022$ & $-0.006$ [$-0.015$, 0.004], $p=0.198$ \\
++ ranking loss & In-degree & $-0.000$ [$-0.009$, 0.007], $p=0.872$ & $+0.035$ [0.027, 0.042], $p<0.001$ \\
++ ranking loss & LINGER (released) & $+0.066$ [0.056, 0.076], $p<0.001$ & $+0.056$ [0.046, 0.065], $p<0.001$ \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+Both changes help on ChIP, and with both MeVD-GRN is ahead of the logistic regression on the caliper pair win rate,
+level on the covariate-adjusted AUROC and behind on the pooled caliper AUROC (0.552 vs 0.560), which also compares a
+link of one TF with a non-link of another, a comparison the ranking loss never trains. On KO the same-TF negatives cost
+$-0.019$ [$-0.028$, $-0.010$] and every version stays at chance with the KO-label covariate. In the earlier component
+ablations (K562, Macrophage S1, E7.5 rep1; seeds 42--44), removing Geneformer lowered the ChIP AUROC from 0.592 to
+0.493 and the caliper-matched AUROC from 0.524 to 0.509; removing the ATAC tower changed neither (0.584 / 0.525).
+
+% =====================================================================================
+\section{PBMC10k with LINGER's Cistrome evaluation}\label{sec:pbmc}
+
+\paragraph{Setup} 10x PBMC10k Multiome, 9,543 labelled cells in 4 cell types (classical monocytes, naive CD4 T, naive
+B, myeloid DC). LINGER's own code (\texttt{Benchmk.bm\_trans}) scores, for each of 19 Cistrome ChIP-seq datasets, the
+AUROC and AUPR ratio of the ChIP TF's row of the cell type's network. MeVD-GRN is trained on CollecTRI~\cite{collectri2023}
+with every evaluation TF removed as a regulator (\texttt{tf} regime) or with target genes held out (\texttt{target\_all}).
+LINGER was re-run on Ada on the same cells, peaks and genes (29 Nov). It outputs 14,862 target genes $\times$ 451 TFs
+per cell type (``LINGER's genes''); LINGER's published Table S7 scores only those genes.
+
+\begin{table}[t]
+\centering\small
+\caption{PBMC10k, mean over the 19 Cistrome datasets (AUROC / AUPR ratio). In ``all expressed genes'' (25,477), genes
+outside LINGER's set get its lowest score. Sources: \texttt{docs/\allowbreak{}benchmarks/\allowbreak{}pbmc10k\_linger.md} \S13,
+\texttt{docs/\allowbreak{}results/\allowbreak{}pbmc/\allowbreak{}}.}
+\label{tab:pbmc}
+\begin{tabular}{@{}lcc@{}}
+\toprule
+Method & All expressed genes & LINGER's 14,862 genes \\
+\midrule
+LINGER, re-run on the same cells & \second{0.792} / \second{3.249} & 0.709 / 2.133 \\
+LINGER, published (Table S7) & -- & \second{0.714} / \second{2.253} \\
+MeVD-GRN \texttt{tf}, 5 seeds (October) & 0.734 / 2.135 & -- \\
+MeVD-GRN \texttt{tf}, seed 42 & 0.690 / 2.049 & 0.573 / 1.370 \\
+MeVD-GRN \texttt{target\_all}, seed 42 & 0.745 / 2.278 & 0.588 / 1.432 \\
+SCENIC+, published (Table S7) & -- & 0.548 / 1.290 \\
+\midrule
+ATAC gene activity of the target (same for every TF) & \best{0.814} / \best{3.679} & \best{0.728} / \best{2.522} \\
+RNA mean of the target (same for every TF) & 0.740 / -- & 0.648 / -- \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\Cref{tab:pbmc}: the LINGER re-run reproduces the published value (0.709 / 2.133 vs 0.714 / 2.253; per-dataset
+$r=0.66$), and like-for-like LINGER is ahead of MeVD-GRN in both gene sets ($+0.121$ AUROC on its own genes, $+0.058$
+over the 5-seed MeVD-GRN on all expressed genes). The October claim ``MeVD-GRN 0.734 vs LINGER 0.714'' compared
+different gene sets and is withdrawn. More importantly, neither method beats a ranker that gives every TF the same
+row, the target's ATAC gene activity (0.728; it beats LINGER on 13 of 19 datasets), and another TF's row scores a
+dataset as well as the TF's own (LINGER 0.709 vs 0.705; \cref{fig:pbmc}). The Cistrome AUROC therefore ranks per-gene
+priors (accessibility, expression), not regulation, and cannot support a claim for either method.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{figures/pbmc_tf_specificity.pdf}
+\caption{PBMC10k, LINGER's 14,862 genes, one point per Cistrome dataset. Left: the TF-agnostic ATAC ranker against
+each method's own TF row. Right: the TF's own row against the mean of the other evaluation TFs' rows; points on the
+diagonal mean the score does not depend on which TF's predictions are used. Source:
+\texttt{docs/\allowbreak{}results/\allowbreak{}pbmc/\allowbreak{}tf\_specificity.csv}.}
+\label{fig:pbmc}
+\end{figure}
+
+% =====================================================================================
+\section{Discussion}\label{sec:discussion}
+
+\paragraph{What the evaluations show} The three benchmarks fail in the same way: the quantity a published metric
+rewards most is popularity (of a TF in the scMultiomeGRN graph, of a target among the training TFs' labels on BEAR-GRN,
+of an accessible gene on PBMC10k). MeVD-GRN learns this prior well, which is why it matches or beats published methods
+on every benchmark's own metric, and why its lead disappears when popularity is controlled. The degree-controlled
+metrics are built from established statistics (caliper matching, the covariate-adjusted ROC, degree-corrected
+negatives); applying them to node degree in GRN evaluation, and the choice of covariate, are new.
+
+\paragraph{Corrections made along the way} Leaky K562 numbers (September), the 0.878 degree-matched AUPR (13 Nov),
+the October PBMC10k win (29 Nov), the scMultiomeGRN paper's single-modality result (not reproduced), and the covariate
+source on BEAR-GRN ChIP (4 Dec) were all corrected or qualified in the decks once found. Two smaller fixes concern the
+external code: a LINGER loop variable left unset for chromosomes with fewer than 50 genes (patched in a private copy),
+and the trailing spaces in BEAR-GRN's naive-mESC KO file (still open in the port).
+
+\paragraph{Limitations} Hub-controlled ChIP numbers on BEAR-GRN use the all-label covariate (\cref{tab:bear-cov});
+LINGER was re-run only on the four human BEAR-GRN datasets and once on PBMC10k; scMultiomeGRN per-cell-type matched
+values and the October PBMC10k score matrices are not kept locally; and the other 8 BEAR-GRN methods were scored from
+their released networks, not re-run.
+
+\paragraph{Next steps} (i) Re-score every method on all 9 BEAR-GRN datasets with the ChIP-label covariate and report
+ChIP and KO each with the in-degree of its own label source. (ii) Make same-TF negatives and the within-TF ranking loss
+the default, and understand the KO cost. (iii) Report the covariate-adjusted and degree-corrected AUROC next to every
+benchmark's own metric. (iv) Decide the role of ATAC: no test so far shows a contribution, so either a model that
+uses accessibility differently or a benchmark whose ground truth is not itself accessibility-derived is needed. (v)
+Report PBMC10k only with the ATAC ranker and the own-vs-another-TF control next to it.
+
+
+% =====================================================================================
+\appendix
+\section{Reproducibility map}\label{app:repro}
+
+All paths are relative to the repository root. Branch layout since 12 November: \texttt{main} holds the model,
+data building, training and evaluation for every benchmark; \texttt{scmgrn-reproduction} adds the official
+scMultiomeGRN runner; \texttt{ablations} and \texttt{baselines} add the MeVD-GRN ablation presets and the simple /
+DeepTFni / GENELink baselines. Compute ran on Ada (4$\times$ RTX 2080 Ti, Slurm batch jobs).
+
+\begin{table}[h]
+\centering\small
+\begin{tabularx}{\linewidth}{@{}l >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}X@{}}
+\toprule
+Part & Code & Results and write-up \\
+\midrule
+Model & \texttt{src/\allowbreak{}models/\allowbreak{}\{mevd\_grn,encoders,gnn,decoder\}.py}, \texttt{src/\allowbreak{}training/\allowbreak{}\{trainer,sampler,leak\_guard\}.py} &
+\texttt{configs/\allowbreak{}$\ast$/\allowbreak{}} \\
+SC-MO-GRN-DB (K562) & \texttt{scripts/\allowbreak{}sc\_mo\_grn\_db/\allowbreak{}02--13} & \texttt{archive/\allowbreak{}results\_sc\_mo\_grn\_db.md},
+\texttt{archive/\allowbreak{}experiments/\allowbreak{}} \\
+scMultiomeGRN & \texttt{scripts/\allowbreak{}scmgrn/\allowbreak{}16,17,19,25,30,31}, \texttt{src/\allowbreak{}benchmarks/\allowbreak{}scmgrn\_$\ast$.py} &
+\texttt{docs/\allowbreak{}benchmarks/\allowbreak{}scmultiomegrn.md}, \texttt{docs/\allowbreak{}results/\allowbreak{}scmgrn/\allowbreak{}final/\allowbreak{}} \\
+BEAR-GRN & \texttt{scripts/\allowbreak{}bear/\allowbreak{}20--29}, \texttt{src/\allowbreak{}benchmarks/\allowbreak{}bear\_$\ast$.py} (metric port: \texttt{bear\_metrics.py}) &
+\texttt{docs/\allowbreak{}benchmarks/\allowbreak{}bear\_grn.md}, \texttt{docs/\allowbreak{}results/\allowbreak{}bear/\allowbreak{}} \\
+PBMC10k / LINGER & \texttt{scripts/\allowbreak{}pbmc/\allowbreak{}25--30}, \texttt{src/\allowbreak{}benchmarks/\allowbreak{}pbmc\_$\ast$.py} &
+\texttt{docs/\allowbreak{}benchmarks/\allowbreak{}pbmc10k\_linger.md}, \texttt{docs/\allowbreak{}results/\allowbreak{}pbmc/\allowbreak{}} \\
+This report & \texttt{docs/\allowbreak{}report/\allowbreak{}make\_figures.py} (figures from the result tables above) &
+\texttt{docs/\allowbreak{}report/\allowbreak{}technical\_\allowbreak{}report.tex} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\noindent Seeds: MeVD-GRN headline runs use seeds 42--46 (BEAR-GRN retrained variants and ablations 42--44); BEAR-GRN
+AUROC values of our runs are means over 20 draws of the 1:1 down-sampling; the simple and label-free BEAR-GRN models
+use the seed-42 folds. Advisor decks: \texttt{docs/\allowbreak{}meetings/\allowbreak{}} (current) and \texttt{archive/\allowbreak{}meetings/\allowbreak{}} (October).
+
+% =====================================================================================
+\begingroup
+\small
+\setlength{\bibsep}{2pt}
+\begin{thebibliography}{99}
+\bibitem{valensi2026scmogrndb} H.~Valensi, K.~Karamveer, E.~Moeller, S.~E.~Ozdogan, R.~M.~Edwards, Y.~Uzun.
+SC-MO-GRN-DB: a comprehensive repository for single-cell multiomic gene regulatory networks. \emph{iScience} 29,
+115323 (2026). doi:10.1016/j.isci.2026.115323
+\bibitem{bear2026} K.~Karamveer, E.~Moeller, H.~Valensi, et al., Y.~Uzun. BEAR-GRN: systematic assessment of
+single-cell multi-omics-based gene regulatory network inference methods. \emph{Nat.\ Commun.} (2026).
+doi:10.1038/s41467-026-77838-w
+\bibitem{scmgrn2025} scMultiomeGRN. \emph{Nucleic Acids Res.} (2025). doi:10.1093/nar/gkaf138
+\bibitem{linger2024} Q.~Yuan, Z.~Duren. Inferring gene regulatory networks from single-cell multiome data using atlas-scale
+external data (LINGER). \emph{Nat.\ Biotechnol.} (2024). doi:10.1038/s41587-024-02182-7
+\bibitem{theodoris2023geneformer} C.~V.~Theodoris et al. Transfer learning enables predictions in network biology.
+\emph{Nature} 618, 616--624 (2023).
+\bibitem{aiyappa2025} R.~Aiyappa et al. Benchmarking link prediction under degree bias. \emph{ICML} (2025).
+arXiv:2405.14985
+\bibitem{janes2009} H.~Janes, M.~S.~Pepe. Adjusting for covariate effects on classification accuracy using the
+covariate-adjusted ROC curve. \emph{Biometrika} 96, 371--382 (2009).
+\bibitem{rosenbaum1985} P.~R.~Rosenbaum, D.~B.~Rubin. Constructing a control group using multivariate matched sampling
+methods that incorporate the propensity score. \emph{Am.\ Stat.} 39, 33--38 (1985).
+\bibitem{austin2011} P.~C.~Austin. Optimal caliper widths for propensity-score matching. \emph{Pharm.\ Stat.} 10,
+150--161 (2011).
+\bibitem{chatterjee2011} S.~Chatterjee, P.~Diaconis, A.~Sly. Random graphs with a given degree sequence. \emph{Ann.\
+Appl.\ Probab.} 21, 1400--1435 (2011).
+\bibitem{hoff2002} P.~D.~Hoff, A.~E.~Raftery, M.~S.~Handcock. Latent space approaches to social network analysis.
+\emph{J.\ Am.\ Stat.\ Assoc.} 97, 1090--1098 (2002).
+\bibitem{shu2021deepsem} H.~Shu et al. Modeling gene regulatory networks using neural network architectures.
+\emph{Nat.\ Comput.\ Sci.} 1, 491--501 (2021).
+\bibitem{collectri2023} S.~M\"uller-Dott et al. Expanding the coverage of regulons from high-confidence prior knowledge
+for accurate estimation of transcription factor activities. \emph{Nucleic Acids Res.} 51, 10934--10949 (2023).
+\end{thebibliography}
+\endgroup
+
+\end{document}

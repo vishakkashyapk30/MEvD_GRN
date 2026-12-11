@@ -33,10 +33,10 @@ Park & Marcotte 2012), both in `src/benchmarks/scmgrn_protocol.py`.
 ```
 src/                 model, data processing, training, evaluation, benchmark protocols (scmgrn_*, bear_*, pbmc_*)
 configs/             sc_mo_grn_db/ (original pipeline + sweeps), scmgrn/, bear/, pbmc/
-scripts/             sc_mo_grn_db/ (00-13), scmgrn/ (14-32), bear/ (20-24), pbmc/ (25-29), common/
+scripts/             sc_mo_grn_db/ (00-13), scmgrn/ (14-32), bear/ (20-29), pbmc/ (25-30), common/
 slurm/               Ada batch jobs per benchmark; slurm/scmgrn/kinds/ = unit kinds of the shared GPU work queue
 tests/               unit tests (pytest)
-docs/                benchmark records, compiled results, references, figures (index: docs/README.md)
+docs/                benchmark records, compiled results, decks, plans, the technical report (docs/report/), references (index: docs/README.md)
 paper/               LaTeX manuscript (September 2026 draft; its numbers predate the leak fixes)
 archive/             superseded docs, meeting decks, weekly updates, old SC-MO-GRN-DB results
 ```
