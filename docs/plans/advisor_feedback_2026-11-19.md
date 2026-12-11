@@ -3,7 +3,7 @@
 Status legend: DONE / RUNNING / NEXT / LATER. Times are targets, IST.
 
 ## Status, Fri 20 Nov 07:30: all items DONE
-Deck: `docs/meetings/presentation_15th_nov_22nd_nov.md` (built by `docs/meetings/build_deck_11_22.py` from the
+Deck: `docs/meetings/presentation_15th_nov_4th_dec.md` (built by `docs/meetings/build_deck_12_04.py` from the
 compiled tables; rebuilt on every new result). Brief: section 7 of `docs/meetings/brief_metrics_and_baselines.md`.
 
 | Item | Status |
