@@ -1,4 +1,4 @@
-# Unit kind of the scMultiomeGRN end-to-end reproduction (branch scmgrn-reproduction): the unmodified official code
+# Unit kind of the scMultiomeGRN end-to-end reproduction: the unmodified official code
 # (scripts/scmgrn/18) on our fold files. The official code is near-deterministic across seeds (Myeloid, 6 seeds:
 # all within 0.001) and costs ~5 min/fold on the big cell types.
 OFFICIAL_SEEDS=(${OFFICIAL_SEEDS:-666 42})

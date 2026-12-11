@@ -1,4 +1,4 @@
-# Unit kind of the DeepTFni baseline (branch baselines): the official scMultiomeGRN Trainer with model_cls=DeepTFni
+# Unit kind of the DeepTFni baseline: the official scMultiomeGRN Trainer with model_cls=DeepTFni
 # on our folds, through the patched official copy so the unused pair histograms are not computed.
 DEEPTFNI_SEEDS=(${DEEPTFNI_SEEDS:-666})
 units_deeptfni() { local S; for S in "${DEEPTFNI_SEEDS[@]}"; do echo "deeptfni $1 x $S"; done; }

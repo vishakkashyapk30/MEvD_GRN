@@ -1,4 +1,4 @@
-# MeVD-GRN ablation presets (branch ablations): ABLATION=2 = single-component ablations of the presented model
+# MeVD-GRN ablation presets: ABLATION=2 = single-component ablations of the presented model
 # (mevd_fm_h384:obs:nosmg); ABLATION=1 = the earlier set on top of the model with scMultiomeGRN inputs.
 if [ "${ABLATION:-}" = 2 ]; then
   VARIANTS=(mevd_abl_nofm:obs:nosmg mevd_abl_noatac:obs:nosmg mevd_abl_nognn:obs:nosmg mevd_abl_coexpr:obs:nosmg mevd_abl_tfcand:obs:nosmg mevd_abl_base:obs:nosmg)

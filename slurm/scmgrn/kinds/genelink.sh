@@ -1,4 +1,4 @@
-# Unit kind of the GENELink baseline (branch baselines): scripts/scmgrn/32_scmgrn_genelink.py on our folds.
+# Unit kind of the GENELink baseline: scripts/scmgrn/32_scmgrn_genelink.py on our folds.
 GENELINK_SEEDS=(${GENELINK_SEEDS:-8})
 units_genelink() { local S; for S in "${GENELINK_SEEDS[@]}"; do echo "genelink $1 x $S"; done; }
 run_kind_genelink() {

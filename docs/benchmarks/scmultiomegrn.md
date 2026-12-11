@@ -413,7 +413,7 @@ unchanged. Code: `src/benchmarks/scmgrn_protocol.py` (`make_tf_holdout_splits`, 
   `scripts/scmgrn/31_scmgrn_backfill_metrics.py`; the baselines are recomputed (version 4).
 
 ### 13.3 Does family structure explain MeVD-GRN's degree-matched gap? (look-alike probe, official split)
-`scripts/scmgrn/26_scmgrn_cf_probe.py` (branch `baselines`): item-based collaborative filtering on the training
+`scripts/scmgrn/26_scmgrn_cf_probe.py` (from the former `baselines` branch, now on `main`): item-based collaborative filtering on the training
 links ("are u's look-alike TFs linked to v?"), and the same with Geneformer look-alikes. 12 cell types, AUPR:
 
 | Method | Official test | Degree-matched |
@@ -430,7 +430,7 @@ split TF-family structure explains most of what the degree rule does not.
 
 ### 13.4 Added baselines
 DeepTFni and GENELink, the two GNN baselines the scMultiomeGRN paper reports, now run on our folds with the copies
-shipped in the official repository (branch `baselines`): DeepTFni through the official Trainer with
+shipped in the official repository (from the former `baselines` branch, now on `main`): DeepTFni through the official Trainer with
 `model_cls=DeepTFni` (patched copy, pair histograms off since DeepTFni never reads them); GENELink through
 `scripts/scmgrn/32_scmgrn_genelink.py` with its default hyper-parameters.
 

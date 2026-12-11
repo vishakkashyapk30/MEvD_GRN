@@ -1,4 +1,4 @@
-# Unit kind of the scMultiomeGRN ablations (branch ablations): the patched official copy
+# Unit kind of the scMultiomeGRN ablations: the patched official copy
 # (scripts/scmgrn/23_patch_official_ablation.py), one unit per (cell type, tag, seed). "full" = no switch (the
 # patched copy's default equals the original code; it also stores score matrices for the degree-matched tests).
 OFFABL_TAGS=(${OFFABL_TAGS:-full no_prior string_prior no_edge atac_only scrna_only plus_geneformer})
