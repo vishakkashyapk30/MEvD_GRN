@@ -1,0 +1,114 @@
+# Deviations from the BEAR-GRN paper setup
+
+Every place where this reproduction differs from what the paper and the authors' repository describe, why, and what it
+did to the numbers. The authors' inference scripts are otherwise run as published
+(`run_method.sh` patches them with `sed` and asserts each substitution happened, so a changed upstream script fails
+loudly instead of running on the wrong genome).
+
+Summary of effect on the scores is in [README.md](README.md). "Forced" means the faithful option was not available.
+
+## 1. Applied to every method
+
+| change | reason | effect |
+|---|---|---|
+| Delete `setwd()`, `renv::`, `View()`, `install_github`, `BiocManager::install` lines | authors' HPC paths and interactive or install calls | none |
+| Cap worker counts to the job's CPUs | the scripts assume a large node | none on results; trades wall time for memory |
+| No downloads at run time | the cluster's outbound link is about 10 KB/s; compute nodes cannot reach the internet. Inputs and annotation come from files staged beforehand | see GRaNIE and the annotation notes below |
+| UCSC `chromInfo` served from a local mirror (`offline_Rprofile.R`) | Signac's preamble downloads it | none |
+| Seurat v3 assay objects for TRIPOD and DIRECT-NET | both read `slot(assay, "counts")`, which Seurat 5's default assay lacks | none |
+| Networks stored gzipped | 50 GB home quota | none (the scorer reads `.gz`) |
+
+For the five mouse datasets the K562 script's human identifiers are swapped for their mm10 equivalents. This is what
+the authors did in their own per-dataset copies of the scripts.
+
+## 2. GRaNIE (forced; the largest source of top-10k differences)
+
+- **Binding-site scan.** The authors used GRaNIE's prebuilt PWMScan genome-wide scan of HOCOMOCO v12. That download is
+  offline (404). Substitute: a `motifmatchr` scan of the union of each genome's dataset peaks with the same
+  H12INVIVO motif collection (`build_refs.sh`). GRaNIE only uses sites inside peaks, so restricting the scan to peaks
+  loses nothing.
+- **Cutoff is a calibration, not the authors' value.** Their PWMScan cutoff is unknown. On K562, against the released
+  network (818,216 edges, ChIP AUPRC 0.368): p < 1e-5 gave 654k edges and AUPRC 0.360; p < 2e-5 gave 871k edges and
+  0.367. p < 2e-5 is used for both genomes. Mouse was only checked against released edge counts (301k E7.5_rep2 and
+  582k Naive_mESC, against 195k and 537k at p < 1e-5), not calibrated on AUPRC.
+- **TF naming.** Released human GRaNIE networks name TFs by HOCOMOCO mnemonic (for example `ZN148`, `LRRF1`); released
+  mouse networks use gene symbols. The translation table follows that (343 of 343 K562 names equal the motif-ID
+  prefixes). An earlier attempt with gene symbols for human could not match the ground truth and gave top-10k
+  precision of 0.36–0.48 on Macrophage where the paper has 0.03–0.07.
+- **Annotation.** GRaNIE fetches the newest EnsDb from AnnotationHub at run time. Replaced by an EnsDb built from the
+  Ensembl GTF (human release 113, mouse GRCm38.102) and chromosome sizes from BSgenome. Same code path otherwise.
+- **Result.** ChIP AUPRC within 0.0014 on human datasets and within 0.0051 on mouse. Top-10k precision differs by up to
+  about 0.05 (Macrophage_S1 0.034 → 0.075).
+
+## 3. Pando on mouse (forced; Pando-GLM and Pando-XGB)
+
+- **Motif file.** The authors used a CIS-BP 2021 mouse PFM file that is not distributed (Pando ships only its human
+  `motifs` object). Substitute: the mouse entries of HOCOMOCO v12 H12INVIVO (`cisBP_mouse_pfms_2021.rds`, built by
+  `build_refs.sh`).
+- **Tested alternative, rejected.** The union of H12 mouse motifs and chromVARmotifs `mouse_pwms_v2` raised edge-set
+  Jaccard against the released network (0.67 → 0.78) on E7.5_rep2 Pando-GLM, but top-10k precision was no better
+  (0.341 against 0.359 for H12 only; paper 0.418) and AUPRC was unchanged. H12 only was kept.
+- **`Rik` genes.** RIKEN clone names such as `4932438A13Rik` start with a digit, which makes Pando's model formula
+  invalid. The authors drop them in the XGB script; the released mouse GLM networks also contain none, so the GLM run
+  is filtered the same way.
+- **XGBoost.** xgboost 3.x rejects the `nthread = -1` that Pando's `fit_xgb` passes; patched to the job's CPU count.
+- **Serial.** Pando runs one gene at a time (the authors' protocol). A parallel mode exists but is off: each forked
+  worker costs about 2 GB.
+- **Macrophage_S2** uses Pando's filtered network, as the paper did.
+- **Result.** ChIP AUPRC within 0.003, but top-10k precision 0.03–0.08 below the paper on E7.5 and E8.5, and 0.04–0.06
+  above it on Naive_mESC. Not fixable without the authors' file.
+
+## 4. TRIPOD
+
+- **Mouse recipe is inferred.** Only the human script is published. The released mouse networks contain 171 TFs, none
+  of them among the 18 that mouse-only motifs give. They are what the human JASPAR2020 motifs give when scanned on
+  mm10 with TRIPOD's own `convert = TRUE` (title-casing human symbols). The mouse runs use `species = 9606` with
+  `convert = TRUE` for that reason. Human motifs title-cased give 179 candidate TFs on the E7.5_rep2 genes, which
+  falls to 171 after TRIPOD's later filters, matching the released count.
+- **Metacell clustering is not reproducible.** TRIPOD clusters with SLM seeded by `set.seed(123)`, but the result
+  differs across package versions. Edge scores correlate with the released ones at only about 0.24 on human data,
+  although AUPRC matches within 0.0015. Accepted as unfixable.
+- **Workers capped at 6.** Each forked worker holds copies of the large matrices (three out-of-memory kills at 34 GB
+  with about 12 workers on the smallest datasets).
+- The script prints very large objects at top level (about 2.5 GB of `NA` matrices per run); the full output is kept on
+  node scratch and only its tail is logged.
+- **Result.** Human within 0.0012 AUPRC. Mouse 0.004–0.007 below the paper.
+
+## 5. FigR
+
+Workers capped at 12 (the script already says 12 for the cap, so the `sed` patch is a no-op and the "patch applied"
+check is skipped when the cap is 12). FigR's memory is about 2 GB per forked worker, and about 38 workers ran
+out of memory at 108 GB on iPS. The networks are essentially identical to the released ones (max AUPRC difference
+0.0005).
+
+## 6. CellOracle and DIRECT-NET
+
+- **CellOracle.** The cicero model-fitting stage is hard-wired to one core (`mclapply(mc.cores = 1)`), which took
+  28 hours on Macrophage_S1. `cicero_parallel.R` fits each chromosome's windows in its own worker and is otherwise the
+  body of `run_cicero()` unchanged. An equivalence check against `run_cicero()` was done during development; the check
+  script is not included in this branch. The cicero products are cached so a downstream failure does not repeat the
+  step. CellOracle 0.18.0 as in the paper; `xxhash < 4` is required.
+- **DIRECT-NET.** The Ensembl GTF download is replaced by the same file staged beforehand. The TSS table is built from
+  that annotation (strand-aware gene starts; only the start column is used). It has no continuous score in the benchmark, so only
+  top-10k precision is compared.
+
+## 7. Environment and versions
+
+R 4.3 as in the paper, but package versions are whatever resolves today. Known differences: Signac 1.14.0 against the
+paper's 1.17.1, Seurat 5 (hence the v3-assay workaround above), xgboost 3.x. Any residual small differences (for
+example CellOracle within 0.0006, Pando within 0.003) are consistent with this.
+
+## 8. Not reproduced
+
+- LINGER and SCENIC+ (no authors' scripts; LINGER data files 404).
+- The paper's modality-shuffle experiments.
+- Top-10k precision on ground truths other than ChIP (the paper reports it for ChIP only).
+- Any statistical comparison across seeds. Each network was run once.
+
+## 9. Scoring
+
+The released networks and ground truths come from the BEAR-GRN Zenodo record (10.5281/zenodo.20704929). Scoring uses a
+port of BEAR's metric code (`src/benchmarks/bear_metrics.py`). It scores the released networks within 0.00055 AUPRC of
+the numbers printed in the paper's Supplementary Data, which is why re-run versus paper and re-run versus released
+agree. Edge-set Jaccard and rank correlation between each re-run and released network are in the per-dataset CSVs
+(`jaccard_all`, `jaccard_top10k`, `spearman_shared`, as written by `31_bear_rerun_compare.py`).
