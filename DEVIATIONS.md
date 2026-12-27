@@ -98,14 +98,64 @@ R 4.3 as in the paper, but package versions are whatever resolves today. Known d
 paper's 1.17.1, Seurat 5 (hence the v3-assay workaround above), xgboost 3.x. Any residual small differences (for
 example CellOracle within 0.0006, Pando within 0.003) are consistent with this.
 
-## 8. Not reproduced
+## 8. LINGER (authors' fork, scNN mode)
 
-- LINGER and SCENIC+ (no authors' scripts; LINGER data files 404).
-- The paper's modality-shuffle experiments.
+The BEAR-GRN repository has no LINGER script. The authors' pipeline is their fork github.com/emoeller80281/LINGER
+(`BASH_LINGER/Step_010`–`Step_060` plus a modified `linger_1_92` package; official LINGER is github.com/Durenlab/LINGER).
+`linger_run.sh` runs it unmodified except for the following.
+
+- **Imports.** Step_010 calls `pseudo_bulk(..., num_neighbors=)`, which only `linger_1_92` has, so it is imported from
+  there. Hard-coded `/gpfs` paths are dropped.
+- **HOMER genome (forced).** Step_040 is given a genome FASTA through `$HOMER_GENOME` instead of an installed HOMER
+  genome package. HOMER accepts a FASTA as a custom genome. The genome packages are served over HTTP only, which the
+  cluster cannot reach.
+- **Reference data.** scNN mode does not use LINGER's bulk reference download (which returns 404). The TSS and motif
+  tables are the `provide_data` folder shipped with the fork. The fork has no hg38 TSS table, so one is built from the
+  Ensembl 113 GTF the same way the fork's `clean_tss.py` builds it from biomart (one row per transcript,
+  strand-aware TSS, canonical chromosomes).
+- **Output orientation.** The fork's Step_060 melts LINGER's target × TF matrix as if it were TF × target, so its
+  `Source` column holds target genes. The released networks are inconsistent: the human ones are TF → target, and
+  Naive_mESC is target → TF (and was scored that way in the paper). The scorer puts the re-run in whichever orientation
+  shares more edges with its released network. Re-orienting by released Sources alone was tried first; it was wrong for
+  Naive_mESC (edge Jaccard 0.015).
+- **Memory and resume.** Step_050 needs 40–66 GB (Macrophage_S1 66 GB). The res directory is kept on node-local
+  scratch after Step_040 (the 7 h HOMER scan) so that a later out-of-memory kill resumes there (`LINGER_RESUME`).
+- **Result.** Mouse: identical edge set, AUPRC within 0.003 on every ground truth. Human: about 76% shared edges,
+  weak rank agreement, ChIP AUPRC 0.008–0.021 above the paper. Unresolved; one unconfirmed explanation is that the
+  released human networks came from a different LINGER mode.
+
+## 9. SCENIC+ (authors' Snakemake pipeline)
+
+The pipeline is the authors' fork github.com/emoeller80281/SCENIC_PLUS (Step01 RNA preprocessing, Step02 pycisTopic
+with MALLET LDA, their config writer, their Snakemake workflow, Step07 formatting) with their `scenicplus_src` package.
+`scenicplus_run.sh` makes only offline and resource changes.
+
+- **Environment.** The authors' pinned `requirements.txt` is installed per job from a prebuilt wheelhouse.
+  - `diptest==0.8.1` is added. pycisTopic imports it, and the pinned file predates that.
+  - **Python 3.11.8** is used instead of 3.11.16. The pinned dask 2024.2.1 cannot import `dask.dataframe` on
+    Python 3.11.9 or later; arboreto imports it in rule `region_to_gene`, which then fails with "descriptor '__call__'
+    for 'type' objects doesn't apply to a 'property' object". Every package version is unchanged.
+- **Databases (forced).** The SCREEN v10 cisTarget ranking and score databases (mm10, hg38) and the v10nr_clust motif
+  annotations were staged from aertslab's servers and checked against their published sha1 sums. The genome annotation
+  that rule `download_genome_annotations` would fetch is supplied as a file made with the authors' own function.
+- **Parallelism of the motif rules.** Every cisTarget/DEM worker opens the database for its own region set (about 9 GB
+  per worker on mm10, more on hg38). The authors' `n_cpu` workers ran out of memory at 56 GB with 20 workers and at
+  72 GB with 8. Those rules use 2 workers on mouse and 1 on human (`SP_CTX_NCPU`). A `menr=1` Snakemake resource also
+  stops cisTarget and DEM from running at the same time. These change scheduling only, not results.
+- **Memory.** Human cisTarget peaks at about 103 GB even with one worker, so the human runs use 116 GB.
+- **Result.** AUPRC within 0.0013 of the paper on every scored cell. Edge sets overlap only partly (Jaccard 0.14–0.35,
+  score Spearman 0.44–0.81 on shared edges), which is expected from the stochastic topic model and gradient boosting.
+  Naive_mESC gives a near-empty network (139 edges), as the released one does (118).
+
+## 10. Not reproduced
+
+- The paper's modality-shuffle, stability and scalability experiments (planned next).
 - Top-10k precision on ground truths other than ChIP (the paper reports it for ChIP only).
+- The Naive_mESC knockout ground truth: the scorer finds no evaluable edges, where the paper reports thousands. This
+  bug is still open in the scorer.
 - Any statistical comparison across seeds. Each network was run once.
 
-## 9. Scoring
+## 11. Scoring
 
 The released networks and ground truths come from the BEAR-GRN Zenodo record (10.5281/zenodo.20704929). Scoring uses a
 port of BEAR's metric code (`src/benchmarks/bear_metrics.py`). It scores the released networks within 0.00055 AUPRC of

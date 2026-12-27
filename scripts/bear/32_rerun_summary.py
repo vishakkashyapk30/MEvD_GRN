@@ -13,7 +13,8 @@ from pathlib import Path
 
 import pandas as pd
 
-ORDER = {"Pando-GLM": 0, "Pando-XGB": 1, "FigR": 2, "GRaNIE": 3, "DIRECT-NET": 4, "TRIPOD": 5, "CellOracle": 6}
+ORDER = {"Pando-GLM": 0, "Pando-XGB": 1, "FigR": 2, "GRaNIE": 3, "DIRECT-NET": 4, "TRIPOD": 5, "CellOracle": 6,
+         "LINGER": 7, "SCENIC+": 8}
 
 
 def long_table(d: str):
@@ -34,7 +35,7 @@ def long_table(d: str):
             rows.append(r)
     t = pd.DataFrame(rows)
     t["o"] = t["method"].map(ORDER)
-    t["g"] = t["gt"].map({"ChIP": 0, "KO": 1, "Union": 2, "Intersection": 3, "Core": 4})
+    t["g"] = t["gt"].map({"ChIP": 0, "KO": 1, "Union": 2, "Intersection": 3, "Core": 4, "CellTypeExclusive": 5})
     t = t.sort_values(["dataset", "o", "g"]).drop(columns=["o", "g"])
     t = add_paper(t)
     t.to_csv(Path(d) / "summary_all_metrics.csv", index=False)

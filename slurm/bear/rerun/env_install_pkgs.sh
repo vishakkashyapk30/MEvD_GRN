@@ -4,7 +4,7 @@
 # then build the reference files the authors' scripts expect but do not ship:
 #   ref/hg38/hg38.fa(.fai) + hg38.fa.sizes  (cicero chromosome sizes; genomepy genome for CellOracle's motif scan)
 #   ref/hg38.TSS.regions.txt               (DIRECT-NET; columns Chrom Starts Ends genes; only Starts=TSS is used)
-# The GRaNIE binding-site folder is built by build_refs.sh (separate job, needs the HOCOMOCO v12 files).
+# The GRaNIE binding-site folder is built by build_granie_tfbs.R (separate job, needs the HOCOMOCO v12 files).
 #   sbatch slurm/bear/rerun/env_install_pkgs.sh
 #SBATCH --job-name=bear-inst
 #SBATCH --account=research

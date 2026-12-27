@@ -94,8 +94,24 @@ def main():
             continue
         m = mdir.name
         frames = {}
+        rel_src = None
         for kind, f in (("released", released[m]), ("rerun", f_rer)):
             df = bm.read_table(str(f))
+            if kind == "released" and {"Source", "Target"} <= set(df.columns):
+                rel_src = set(zip(df["Source"], df["Target"]))
+            # LINGER: the authors' Step_060 melts the trans-regulatory matrix as if it were TF x TG, but LINGER writes it
+            # TG x TF, so its "Source" column holds target genes. The released networks differ: the human ones
+            # (Macrophage_S1/S2, K562, iPS) were re-oriented to TF -> gene, while Naive_mESC was released as written
+            # (gene -> TF) and scored that way in the paper. So the re-run is put in whichever orientation matches its
+            # released network: flipped only if that shares more edges. Checked 23 Dec: Macrophage_S1 Jaccard 0.014
+            # as written vs 0.77 flipped; Naive_mESC 0.9986 as written vs 0.015 flipped.
+            if kind == "rerun" and m == "LINGER" and rel_src and {"Source", "Target"} <= set(df.columns):
+                as_is = len(rel_src & set(zip(df["Source"], df["Target"])))
+                flipped = len(rel_src & set(zip(df["Target"], df["Source"])))
+                if flipped > as_is:
+                    df = df.rename(columns={"Source": "Target", "Target": "Source"})
+                print(f"[{ds}] LINGER re-run orientation: {'flipped' if flipped > as_is else 'as written'} "
+                      f"(shared edges as written {as_is}, flipped {flipped})", flush=True)
             e_roc, e_early = bs.standardise_released(df, m)
             frames[kind] = (e_roc, e_early)
             for g, gt in gts.items():

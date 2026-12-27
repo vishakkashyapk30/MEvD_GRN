@@ -29,6 +29,10 @@ trap 'rm -rf "$SCR"' EXIT
 mkdir -p "$W"
 source "$HOME/miniforge3/etc/profile.d/conda.sh"; conda activate bear-r
 export R_PROFILE_USER=$B/scripts/offline_Rprofile.R
+# PAPER_VERSIONS=1: use the Seurat/Signac versions the paper reports (library built by env_install_paper_versions.sh).
+[ "${PAPER_VERSIONS:-0}" = 1 ] && export R_LIBS="$B/rlib_paper${R_LIBS:+:$R_LIBS}"
+# TRIPOD_MAIN=1: TRIPOD from GitHub main (Version 1.0.0) instead of the v1.0.0 tag (Version 0.0.1); see env_install_tripod_main.sh.
+[ "${TRIPOD_MAIN:-0}" = 1 ] && export R_LIBS="$B/rlib_tripod_main${R_LIBS:+:$R_LIBS}"
 export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 MC_CORES="$NC" BIOCPARALLEL_WORKER_NUMBER="$NC"
 echo "[env] host=$(hostname) job=${SLURM_JOB_ID:-} METHOD=$METHOD DS=$DS cpus=$NC $(date)"
 
@@ -56,8 +60,22 @@ else
 fi
 # Experiments only: GRANIE_TFBS_OVERRIDE swaps the binding-site folder, OUT_ROOT redirects published networks.
 GRANIE_TFBS=${GRANIE_TFBS_OVERRIDE:-$GRANIE_TFBS}
+# GRANIE_TFBS_STAGE=<.tar or dir on the gateway>: the authors' own PWMScan binding sites (genome-wide, 1.5-2.5 GB; from the
+# BEAR-GRN Zenodo record, GENOME_AND_ANNOTATION.zip). Too large for the home quota, so they live on /share1 and are
+# copied to node scratch for the job.
+if [ -n "${GRANIE_TFBS_STAGE:-}" ]; then
+  # A .tar (the /share1 file-count quota is 3200, a folder of 1.4k motif files does not fit) or a plain folder.
+  mkdir -p "$SCR/tfbs"
+  case "$GRANIE_TFBS_STAGE" in
+    # <name>.tar is stored as <name>.tar.part00, .part01, ... (uploads of one big file crawl over the VPN; parts go in parallel)
+    *.tar) rsync -a "$MASTER:${GRANIE_TFBS_STAGE}.part*" "$SCR/" && cat "$SCR"/*.tar.part* | tar xf - -C "$SCR/tfbs" && rm -f "$SCR"/*.tar.part*;;
+    *)     rsync -a "$MASTER:$GRANIE_TFBS_STAGE/" "$SCR/tfbs/";;
+  esac || { echo "tfbs stage failed"; exit 1; }
+  GRANIE_TFBS=$SCR/tfbs
+fi
 # Fail in seconds, not hours: several of these are first read at the very end of a method's run (DIRECT-NET opens the
 # GTF only after ~1.5 h of computing; file.copy() of a missing file just returns FALSE). Dereference symlinks too.
+[ "$METHOD" = GRaNIE ] || { GRANIE_ENSDB=$GTF; GRANIE_TFBS=$GTF; }   # GRaNIE-only references
 for f in "$GRANIE_ENSDB" "$GRANIE_TFBS" "$GTF" "$REF/$GENOME/$GENOME.fa.sizes" "$REF/$GENOME.TSS.regions.txt" \
          "$REF/$GENOME/$GENOME.fa" "$REF/ucsc/$GENOME/database/chromInfo.txt.gz"; do
   [ -e "$f" ] || { echo "missing reference file: $f"; exit 1; }
@@ -65,7 +83,51 @@ done
 [ "$GENOME" = mm10 ] && for f in "$REF/cisBP_mouse_pfms_2021.rds" "$REF"/EnsDb.Mmusculus.v79_UCSC_mm10.rds; do
   [ -e "$f" ] || { echo "missing reference file: $f"; exit 1; }
 done
+if [ -n "${STAB_IDX:-}" ]; then
+  # Stability experiment (paper: 10 subsamplings of 70% of the cells, Jaccard of the top 10% edges). The authors' subsamples
+  # (Zenodo INPUT.DATA.STABILITY) are R lists of 10 data frames; subsample STAB_IDX is written back as the dataset's usual
+  # CSV pair under the usual file names, so every method runs with exactly the patches it gets for the full data.
+  case "$DS" in
+    K562)          SR=K562_multiomics_70_subsampled_stability_RNA_list.rds; SA=K562_multiomics_70_subsampled_stability_ATAC_list.rds;;
+    Macrophage_S1) SR=subsampled_70_RNA_Macrophase_buffer1_stability.rds; SA=subsampled_70_ATAC_Macrophase_buffer1_stability.rds;;
+    Macrophage_S2) SR=subsampled_70_RNA_Macrophase_buffer2_stability.rds; SA=subsampled_70_ATAC_Macrophase_buffer2_stability.rds;;
+    *) echo "no stability subsamples for $DS"; exit 1;;
+  esac
+  rsync -a "$MASTER:$SH/INPUT.DATA.STABILITY/$DS/$SR" "$MASTER:$SH/INPUT.DATA.STABILITY/$DS/$SA" "$SCR/" || { echo "stability stage failed"; exit 1; }
+  Rscript - "$SCR/$SR" "$W/$RNA" "$SCR/$SA" "$W/$ATAC" "$STAB_IDX" <<'RS' || { echo "stability convert failed"; exit 1; }
+a <- commandArgs(TRUE); i <- as.integer(a[5])
+for (k in c(1, 3)) {
+  x <- readRDS(a[k])[[i]]
+  if (!is.numeric(x[[1]])) { rownames(x) <- as.character(x[[1]]); x <- x[, -1, drop = FALSE] }
+  colnames(x) <- sub("\\.(\\d+)$", "-\\1", colnames(x))   # R's make.names turned "-1" barcodes into ".1"
+  write.csv(x, a[k + 1], quote = TRUE)
+  cat(sprintf("[stab] subsample %d: %s %d features x %d cells\n", i, basename(a[k + 1]), nrow(x), ncol(x)))
+}
+RS
+else
 rsync -a "$MASTER:$SH/INPUT.DATA/$DS/$RNA" "$MASTER:$SH/INPUT.DATA/$DS/$ATAC" "$W/" || { echo "input stage failed"; exit 1; }
+fi
+if [ -n "${PERTURB:-}" ]; then
+  # Modality perturbation (paper, "Modality contribution analysis"; Supplementary Data 7), one fixed permutation per seed:
+  #   cell_shuffle       RNA and ATAC intact, ATAC cell labels permuted (breaks within-cell RNA-ATAC pairing)
+  #   gene_shuffle       RNA gene rows permuted (values move to other genes), ATAC unchanged
+  #   atac_gene_shuffle  RNA rows and ATAC rows permuted independently, cell pairing kept (near-null baseline)
+  Rscript - "$W/$RNA" "$W/$ATAC" "$PERTURB" "${PERTURB_SEED:-1}" <<'RS' || { echo "perturbation failed"; exit 1; }
+suppressMessages(library(data.table))
+a <- commandArgs(TRUE); mode <- a[3]; set.seed(as.integer(a[4]))
+rd <- function(f) { x <- fread(f, header = TRUE); setnames(x, 1, "V1"); x }
+wr <- function(x, f) { setnames(x, 1, ""); fwrite(x, f, quote = TRUE) }
+permrows <- function(x) { v <- x[, -1]; x2 <- cbind(x[, 1], v[sample(nrow(v))]); setnames(x2, names(x)); x2 }
+if (mode %in% c("gene_shuffle", "atac_gene_shuffle")) { r <- rd(a[1]); wr(permrows(r), a[1]); cat("[perturb] RNA rows permuted\n") }
+if (mode == "atac_gene_shuffle") { p <- rd(a[2]); wr(permrows(p), a[2]); cat("[perturb] ATAC rows permuted\n") }
+if (mode == "cell_shuffle") {
+  p <- rd(a[2]); cells <- names(p)[-1]; o <- sample(length(cells))
+  v <- p[, -1][, o, with = FALSE]; setnames(v, cells); p2 <- cbind(p[, 1], v); setnames(p2, 1, "V1"); wr(p2, a[2])
+  cat("[perturb] ATAC cell labels permuted\n")
+}
+if (!mode %in% c("gene_shuffle", "atac_gene_shuffle", "cell_shuffle")) stop("unknown PERTURB ", mode)
+RS
+fi
 cd "$W"
 
 # Drop the authors' environment lines (their HPC paths, renv, package installs, interactive View()).
@@ -81,6 +143,11 @@ need() {  # need <file> <pattern> <min-count> <label>
 gone() { ! grep -qE "$2" "$1" || { echo "localize: '$3' still present in $1"; exit 1; }; }
 localize() {  # localize <script>
   local f=$1
+  # Experiments only: CLUSTER_SEED=<n> sets FindClusters' random.seed (GRaNIE, TRIPOD) to measure run-to-run variation.
+  if [ -n "${CLUSTER_SEED:-}" ]; then
+    sed -i -E "s/(FindClusters\([^)]*)\)/\1, random.seed = $CLUSTER_SEED)/" "$f"
+    grep -q "random.seed = $CLUSTER_SEED" "$f" || { echo "CLUSTER_SEED patch failed in $f"; exit 1; }
+  fi
   need "$f" 'subsampled_(RNA|ATAC)_K562_human_filtered\.csv' 2 "K562 input names"
   sed -i "s/subsampled_RNA_K562_human_filtered\.csv/$RNA/g; s/subsampled_ATAC_K562_human_filtered\.csv/$ATAC/g" "$f"
   need "$f" "$(printf '%s' "$RNA" | sed 's/\./\\./g')" 1 "$RNA"
@@ -189,7 +256,7 @@ PY
     OUT=K562_filtered_network.csv; Rscript run.R;;
   GRaNIE)      # Binding sites: the authors' prebuilt HOCOMOCO v12 H12INVIVO TFBS archive is offline (404), so the
                # folder is our motifmatchr scan of this dataset's peaks with the H12INVIVO motifs
-               # (build_refs.sh). Genome annotation and chromosome sizes come from local files because
+               # (build_granie_refs.sh). Genome annotation and chromosome sizes come from local files because
                # AnnotationHub/UCSC are not reachable at Ada's ~10 KB/s; biomaRt is tried first, as written.
     clean "$AUTH/GRaNIE/GRaNIE_singleCell.R" run.R; localize run.R
     need run.R 'RunUMAP\(pbmc, nn\.name = "weighted\.nn", dims = 1:50\)' 1 "GRaNIE RunUMAP call"

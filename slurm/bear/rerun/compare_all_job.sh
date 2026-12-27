@@ -13,14 +13,16 @@
 #SBATCH --time=10:00:00
 #SBATCH --output=bear_rerun/logs/compare_all_%j.out
 B=$HOME/bear_rerun
+# OUT_ROOT / CMP_DIR: score a different network tree (e.g. out_final from assemble_final.sh) into a different results dir.
+OUT_ROOT="${OUT_ROOT:-$B/out}"; CMP_DIR="${CMP_DIR:-$B/compare}"; mkdir -p "$CMP_DIR"
 DSS="${DSS:-K562 Macrophage_S1 Macrophage_S2 mESC_E7.5_rep2 mESC_E7.5_rep1 mESC_E8.5_rep1 mESC_E8.5_rep2 Naive_mESC iPS}"
 for DS in $DSS; do
-  if find "$B/out/$DS" -mindepth 2 -maxdepth 2 -type f 2>/dev/null | grep -q .; then
-    echo "[$(date +%H:%M)] scoring $DS"; DS=$DS bash "$B/scripts/compare_job.sh" 2>&1 | tail -3
+  if find -L "$OUT_ROOT/$DS" -mindepth 2 -maxdepth 2 -type f 2>/dev/null | grep -q .; then
+    echo "[$(date +%H:%M)] scoring $DS"; DS=$DS RERUN_DIR="$OUT_ROOT/$DS" OUTCSV="$CMP_DIR/rerun_$DS.csv" bash "$B/scripts/compare_job.sh" 2>&1 | tail -3
   else
     echo "[$(date +%H:%M)] $DS: no networks yet, skipped"
   fi
 done
 source "$HOME/miniforge3/etc/profile.d/conda.sh"; conda activate mevd-grn
-cd "$B/score" && python scripts/bear/32_rerun_summary.py "$B/compare" > "$B/compare/summary_chip.txt" 2>&1
-echo "[$(date +%H:%M)] summary written to $B/compare/summary_chip.{csv,txt}"
+cd "$B/score" && python scripts/bear/32_rerun_summary.py "$CMP_DIR" > "$CMP_DIR/summary_chip.txt" 2>&1
+echo "[$(date +%H:%M)] summary written to $CMP_DIR/summary_chip.{csv,txt}"

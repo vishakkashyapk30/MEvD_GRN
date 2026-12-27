@@ -10,9 +10,7 @@
 # Deviations from the paper, both forced and both flagged in the write-up:
 #  * The authors used GRaNIE's prebuilt PWMScan genome-wide scan of HOCOMOCO v12; that download is offline (404).
 #    Substitute: motifmatchr scan of the union of this genome's dataset peaks with the same H12INVIVO collection at
-#    p < 2e-5 (cutoff calibrated on K562, see step 6). GRaNIE only uses sites inside peaks (overlapPeaksAndTFBS), so
-#    restricting the scan loses nothing. Human TF names are HOCOMOCO mnemonics (as in the released networks), mouse
-#    names are gene symbols.
+#    p < 1e-5. GRaNIE only uses sites inside peaks (overlapPeaksAndTFBS), so restricting the scan loses nothing.
 #  * The authors' CIS-BP 2021 mouse PFM file is not distributed. Substitute: the mouse entries of H12INVIVO.
 #   sbatch --export=ALL,GENOME=hg38 slurm/bear/rerun/build_refs.sh
 #SBATCH --job-name=bear-refs
