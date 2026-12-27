@@ -87,7 +87,10 @@ def read_table(path: str) -> pd.DataFrame:
     in R, read_tsv turns "NA" into NA, and paste() then turns it back into
     the string "NA" on both the GT and the method side, so it behaves as a
     gene name. Only empty fields are treated as missing."""
-    sep = "," if str(path).endswith(".csv") else "\t"
+    p = str(path)
+    if p.endswith(".gz"):          # re-run networks are stored gzipped; pandas infers the compression itself
+        p = p[:-3]
+    sep = "," if p.endswith(".csv") else "\t"
     return pd.read_csv(path, sep=sep, low_memory=False, keep_default_na=False, na_values=[""])
 
 
