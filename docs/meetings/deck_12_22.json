@@ -1,0 +1,125 @@
+{
+ "imgs": {
+  "scorer": {
+   "file": "t1_scorer.png",
+   "size": [
+    1719,
+    776
+   ]
+  },
+  "chip_h": {
+   "file": "t2_chip_human.png",
+   "size": [
+    1749,
+    860
+   ]
+  },
+  "chip_m": {
+   "file": "t3_chip_mouse.png",
+   "size": [
+    2051,
+    860
+   ]
+  },
+  "allgt": {
+   "file": "t4_all_gt.png",
+   "size": [
+    1574,
+    820
+   ]
+  },
+  "agree": {
+   "file": "t5_agreement.png",
+   "size": [
+    1814,
+    860
+   ]
+  },
+  "phases": {
+   "file": "t6_phases.png",
+   "size": [
+    2381,
+    792
+   ]
+  },
+  "rules": {
+   "file": "t7_sources.png",
+   "size": [
+    2185,
+    900
+   ]
+  },
+  "fixes": {
+   "file": "t8_fixes.png",
+   "size": [
+    2747,
+    744
+   ]
+  },
+  "linger_steps": {
+   "file": "t9_linger.png",
+   "size": [
+    2279,
+    780
+   ]
+  },
+  "linger_bug": {
+   "file": "t10_linger_bug.png",
+   "size": [
+    1833,
+    692
+   ]
+  },
+  "scenic": {
+   "file": "t11_scenic.png",
+   "size": [
+    2342,
+    732
+   ]
+  },
+  "status": {
+   "file": "t12_status.png",
+   "size": [
+    2609,
+    780
+   ]
+  },
+  "beeline": {
+   "file": "t13_beeline.png",
+   "size": [
+    2374,
+    648
+   ]
+  }
+ },
+ "slides": {
+  "summary": [
+   [
+    "Goal",
+    "Reproduce every BEAR-GRN experiment (9 methods, 9 datasets, phases A-E), then build a model that beats all 9 and uses ATAC."
+   ],
+   [
+    "Phase A, 7 methods",
+    "CellOracle, Pando-GLM/XGB, FigR, GRaNIE, TRIPOD, DIRECT-NET are re-run on all 9 datasets; 155 of 156 AUPRC values are within 0.007 of the paper."
+   ],
+   [
+    "Gaps closed",
+    "The authors' own motif file (mouse Pando) and binding-site scans (GRaNIE) were found in their Zenodo archive; mouse Pando is now identical to the released networks."
+   ],
+   [
+    "LINGER",
+    "The authors' fork crashes at Step_050 because Step_010 saves only 2,029 highly variable genes; fixed, all 9 datasets re-running."
+   ],
+   [
+    "SCENIC+",
+    "Authors' pipeline now installs offline on the cluster; the first mouse run is queued."
+   ],
+   [
+    "Field",
+    "BEAR-GRN is the multi-omic analogue of BEELINE; no method paper has used it as a benchmark yet."
+   ]
+  ]
+ },
+ "n_cmp": 156,
+ "n_within": 155
+}

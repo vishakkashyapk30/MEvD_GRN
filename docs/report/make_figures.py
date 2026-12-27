@@ -1,4 +1,4 @@
-"""Figures for the Aug-Dec 2026 technical report (docs/report/technical_report.tex).
+"""Figures for the M26 honors project report (docs/report/m26_honors_project_report.tex).
 
 Reads only committed result tables under docs/results/ and writes PDFs to docs/report/figures/.
 Run from the repo root:  python docs/report/make_figures.py
@@ -27,12 +27,12 @@ plt.rcParams.update({
     "font.family": "serif",
     "font.serif": ["Latin Modern Roman", "CMU Serif", "DejaVu Serif"],
     "mathtext.fontset": "cm",
-    "font.size": 8.5,
+    "font.size": 9,
     "axes.titlesize": 9,
-    "axes.labelsize": 8.5,
-    "legend.fontsize": 7.5,
-    "xtick.labelsize": 7.5,
-    "ytick.labelsize": 7.5,
+    "axes.labelsize": 9,
+    "legend.fontsize": 8,
+    "xtick.labelsize": 8,
+    "ytick.labelsize": 8,
     "axes.spines.top": False,
     "axes.spines.right": False,
     "axes.linewidth": 0.6,
@@ -60,34 +60,41 @@ def save(fig, name):
     print("wrote", name)
 
 
-# ---------------------------------------------------------------- BEAR-GRN: hub collapse
+def panel_label(ax, text):
+    ax.set_title(text, loc="left", fontsize=8.5, fontweight="bold", pad=6)
+
+
+# ---------------------------------------------------------------- BEAR-GRN: hub collapse (dot plot)
 def bear_hub_collapse():
     d = pd.read_csv(os.path.join(RES, "bear", "matched.csv"))
     d = d[d["gt"] == "ChIP"].set_index("method")
-    rows = [("LINGER (released)", "LINGER", C["grey"]),
-            ("TRIPOD (released)", "TRIPOD", C["grey"]),
-            ("CellOracle (released)", "CellOracle", C["grey"]),
-            ("|Pearson r|", "baseline_pearson", C["sky"]),
-            ("Target in-degree", "baseline_indegree", C["black"]),
-            ("Logistic regression, cell data", "simple_lr_data", C["orange"]),
-            ("MeVD-GRN (headline)", "mevd_fm_h384_hubmotif", C["blue"]),
-            ("MeVD-GRN + same-TF neg. + rank loss", "mevd_fm_h384_hubmotif_sametf_bpr", C["green"])]
-    metrics = [("AUROC_inspace", "AUROC\n(all pairs)"), ("AUROC_perTF", "AUROC\nper TF"),
-               ("AUROC_caliper", "caliper-\nmatched"), ("AUROC_adjusted", "covariate-\nadjusted")]
-    fig, ax = plt.subplots(figsize=(6.3, 2.2))
-    w = 0.8 / len(rows)
-    x = np.arange(len(metrics))
-    for i, (lab, key, col) in enumerate(rows):
-        vals = [d.loc[key, m] for m, _ in metrics]
-        hatch = "//" if "released" in lab else None
-        ax.bar(x - 0.4 + w / 2 + i * w, np.array(vals) - 0.5, w * 0.92, bottom=0.5, color=col,
-               edgecolor="white" if hatch is None else "#555555", linewidth=0.3, hatch=hatch, label=lab)
-    ax.axhline(0.5, color="#444444", lw=0.6, ls="--")
-    ax.set_xticks(x, [m[1] for m in metrics])
-    ax.set_ylim(0.47, 0.73)
-    ax.set_ylabel("AUROC (ChIP GT, 9 datasets)")
-    ax.legend(ncol=4, frameon=False, loc="upper center", bbox_to_anchor=(0.5, 1.30), handlelength=1.2,
-              columnspacing=0.8, handletextpad=0.3)
+    rows = [("LINGER (released)", "LINGER", C["grey"], "s"),
+            ("CellOracle (released)", "CellOracle", C["grey"], "s"),
+            ("TRIPOD (released)", "TRIPOD", C["grey"], "s"),
+            ("|Pearson r|", "baseline_pearson", C["sky"], "D"),
+            ("Target in-degree", "baseline_indegree", C["black"], "D"),
+            ("Logistic regression, cell data", "simple_lr_data", C["orange"], "^"),
+            ("MeVD-GRN (selected model)", "mevd_fm_h384_hubmotif", C["blue"], "o"),
+            ("MeVD-GRN, same-TF neg. + rank loss", "mevd_fm_h384_hubmotif_sametf_bpr", C["green"], "o")]
+    metrics = [("AUROC_inspace", "AUROC (all pairs)"), ("AUROC_perTF", "AUROC per TF"),
+               ("AUROC_caliper", "Caliper-matched"), ("AUROC_adjusted", "Covariate-adjusted")]
+    fig, axes = plt.subplots(1, 4, figsize=(6.3, 2.5), sharey=True)
+    y = np.arange(len(rows))[::-1]
+    for ax, (m, title) in zip(axes, metrics):
+        for yi, (lab, key, col, mk) in zip(y, rows):
+            v = d.loc[key, m]
+            ax.plot([0.5, v], [yi, yi], color=col, lw=1.1, alpha=0.6, solid_capstyle="butt")
+            ax.scatter([v], [yi], s=22, color=col, marker=mk, zorder=3, edgecolors="white", linewidths=0.4)
+        ax.axvline(0.5, color="#444444", lw=0.6, ls="--")
+        ax.set_title(title, fontsize=8)
+        ax.set_xlim(0.48, 0.74)
+        ax.set_xticks([0.5, 0.6, 0.7])
+        ax.grid(axis="x", color="#eeeeee", lw=0.5, zorder=0)
+        ax.tick_params(axis="y", length=0)
+        ax.spines["left"].set_visible(False)
+    axes[0].set_yticks(y, [r[0] for r in rows])
+    fig.tight_layout(w_pad=0.6, rect=(0, 0.05, 1, 1))
+    fig.text(0.62, 0.02, "AUROC, ChIP ground truth, mean over 9 datasets", ha="center", fontsize=8)
     save(fig, "bear_hub_collapse.pdf")
 
 
@@ -99,25 +106,25 @@ def bear_per_dataset():
     piv = piv.loc[DS_ORDER]
     best_rel = piv[RELEASED].max(axis=1)
     series = [("Best released method", best_rel, C["grey"], "s"),
-              ("LINGER (released)", piv["LINGER"], C["purple"], "v"),
               ("Target in-degree", piv["baseline_indegree"], C["black"], "D"),
               ("Logistic regression, cell data", piv["simple_lr_data"], C["orange"], "^"),
-              ("MeVD-GRN (headline)", piv["mevd_fm_h384_hubmotif"], C["blue"], "o"),
-              ("MeVD-GRN + rank loss", piv["mevd_fm_h384_hubmotif_sametf_bpr"], C["green"], "P")]
-    fig, ax = plt.subplots(figsize=(6.3, 2.2))
+              ("MeVD-GRN (selected model)", piv["mevd_fm_h384_hubmotif"], C["blue"], "o"),
+              ("MeVD-GRN + rank loss", piv["mevd_fm_h384_hubmotif_sametf_bpr"], C["green"], "o")]
+    fig, ax = plt.subplots(figsize=(6.3, 2.05))
     x = np.arange(len(DS_ORDER))
-    offs = np.linspace(-0.27, 0.27, len(series))
+    offs = np.linspace(-0.26, 0.26, len(series))
     for (lab, s, col, mk), o in zip(series, offs):
-        ax.scatter(x + o, s.values, s=16, color=col, marker=mk, label=lab, zorder=3, linewidths=0.3,
+        ax.scatter(x + o, s.values, s=20, color=col, marker=mk, label=lab, zorder=3, linewidths=0.4,
                    edgecolors="white")
     ax.axhline(0.5, color="#444444", lw=0.6, ls="--")
     for xi in x[:-1]:
-        ax.axvline(xi + 0.5, color="#dddddd", lw=0.5, zorder=0)
+        ax.axvline(xi + 0.5, color="#e4e4e4", lw=0.5, zorder=0)
     ax.set_xticks(x, [DS_SHORT[s] for s in DS_ORDER])
     ax.set_xlim(-0.5, len(DS_ORDER) - 0.5)
-    ax.set_ylabel("Caliper-matched AUROC (ChIP)")
-    ax.legend(ncol=3, frameon=False, loc="upper center", bbox_to_anchor=(0.5, 1.27), handletextpad=0.2,
-              columnspacing=0.9)
+    ax.set_ylim(0.485, 0.59)
+    ax.set_ylabel("Caliper-matched AUROC")
+    ax.legend(ncol=3, frameon=False, loc="lower center", bbox_to_anchor=(0.5, 1.0), handletextpad=0.1,
+              columnspacing=1.2)
     save(fig, "bear_per_dataset.pdf")
 
 
@@ -125,26 +132,28 @@ def bear_per_dataset():
 def bear_atac():
     d = pd.read_csv(os.path.join(RES, "bear", "matched.csv"))
     d = d[d["gt"] == "ChIP"].set_index("method")
-    groups = [("MeVD-GRN\n(9 datasets, seeds 42-44)",
-               [("full", "mevd_fm_h384_hubmotif_seeds42to44"), ("ATAC removed", "mevd_fm_h384_hubmotif_atacnone"),
+    groups = [("(a) MeVD-GRN, 9 datasets, seeds 42-44",
+               [("all ATAC inputs", "mevd_fm_h384_hubmotif_seeds42to44"), ("ATAC removed", "mevd_fm_h384_hubmotif_atacnone"),
                 ("ATAC shuffled", "mevd_fm_h384_hubmotif_atacshuffle")]),
-              ("LINGER re-run\n(4 datasets, 5 runs)",
-               [("full", "linger_rerun_full"), ("peaks shuffled", "linger_rerun_peakshuffle"),
+              ("(b) LINGER re-run, 4 human datasets, 5 runs",
+               [("intact peaks", "linger_rerun_full"), ("peaks shuffled", "linger_rerun_peakshuffle"),
                 ("ATAC randomised", "linger_rerun_random")])]
-    cols = [C["blue"], C["sky"], C["yellow"]]
-    fig, axes = plt.subplots(1, 2, figsize=(6.3, 1.9), sharey=True)
+    cols = [C["blue"], C["sky"], C["orange"]]
+    fig, axes = plt.subplots(1, 2, figsize=(6.4, 2.4), sharey=True)
     for ax, (title, items) in zip(axes, groups):
         for j, metric in enumerate(["AUROC_inspace", "AUROC_caliper", "AUROC_adjusted"]):
             for k, (lab, key) in enumerate(items):
                 v = d.loc[key, metric]
-                ax.bar(j + (k - 1) * 0.26, v - 0.5, 0.25, bottom=0.5, color=cols[k], edgecolor="white", lw=0.3,
+                ax.bar(j + (k - 1) * 0.27, v - 0.5, 0.25, bottom=0.5, color=cols[k], edgecolor="white", lw=0.3,
                        label=lab if j == 0 else None)
         ax.set_xticks([0, 1, 2], ["AUROC\n(all pairs)", "caliper-\nmatched", "covariate-\nadjusted"])
         ax.axhline(0.5, color="#444444", lw=0.6, ls="--")
-        ax.set_title(title, fontsize=8)
-        ax.legend(frameon=False, loc="upper right", fontsize=7)
+        panel_label(ax, title)
+        ax.legend(frameon=False, loc="upper center", bbox_to_anchor=(0.5, -0.3), ncol=3, fontsize=7.6,
+                  handlelength=0.9, handletextpad=0.3, columnspacing=0.7)
     axes[0].set_ylim(0.49, 0.59)
-    axes[0].set_ylabel("AUROC (ChIP GT)")
+    axes[0].set_ylabel("AUROC (ChIP)")
+    fig.tight_layout(w_pad=1.5)
     save(fig, "bear_atac.pdf")
 
 
@@ -156,26 +165,22 @@ def pbmc_per_dataset():
     mev = d[d.model == "collectri/target_all/fm_h384/seed42"].set_index("id")
     ids = lin.index.intersection(mev.index)
     lin, mev = lin.loc[ids], mev.loc[ids]
-    fig, axes = plt.subplots(1, 2, figsize=(6.3, 2.35))
-    ax = axes[0]
-    ax.scatter(lin["atac"], lin["own"], s=14, color=C["purple"], label="LINGER re-run", zorder=3)
-    ax.scatter(mev["atac"], mev["own"], s=14, color=C["blue"], marker="^", label="MeVD-GRN (target_all)", zorder=3)
-    lo, hi = 0.4, 0.95
-    ax.plot([lo, hi], [lo, hi], color="#444444", lw=0.6, ls="--")
-    ax.set_xlim(lo, hi); ax.set_ylim(lo, hi)
-    ax.set_xlabel("TF-agnostic ATAC ranker AUROC")
-    ax.set_ylabel("Method AUROC (own TF row)")
-    n_above = int((lin["atac"] > lin["own"]).sum())
-    ax.set_title(f"ATAC ranker beats LINGER on {n_above}/{len(ids)} datasets", fontsize=8)
-    ax.legend(frameon=False, loc="upper left")
-    ax = axes[1]
-    ax.scatter(lin["swap"], lin["own"], s=14, color=C["purple"], label="LINGER re-run", zorder=3)
-    ax.scatter(mev["swap"], mev["own"], s=14, color=C["blue"], marker="^", label="MeVD-GRN (target_all)", zorder=3)
-    ax.plot([lo, hi], [lo, hi], color="#444444", lw=0.6, ls="--")
-    ax.set_xlim(lo, hi); ax.set_ylim(lo, hi)
-    ax.set_xlabel("AUROC of another TF's row (mean)")
-    ax.set_ylabel("AUROC of the TF's own row")
-    ax.set_title("Rows are TF-agnostic (points on the diagonal)", fontsize=8)
+    fig, axes = plt.subplots(1, 2, figsize=(6.3, 2.45))
+    lo, hi = 0.45, 0.85
+    for ax, col, xlab, ylab, title in [
+            (axes[0], "atac", "TF-agnostic ATAC ranker", "Method, own TF row", "(a) ATAC ranker vs method"),
+            (axes[1], "swap", "Another TF's row (mean)", "TF's own row", "(b) Own TF row vs another TF's row")]:
+        ax.plot([lo, hi], [lo, hi], color="#444444", lw=0.6, ls="--", zorder=1)
+        ax.scatter(lin[col], lin["own"], s=16, color=C["purple"], label="LINGER re-run", zorder=3,
+                   edgecolors="white", linewidths=0.3)
+        ax.scatter(mev[col], mev["own"], s=18, color=C["blue"], marker="^", label="MeVD-GRN (target_all)",
+                   zorder=3, edgecolors="white", linewidths=0.3)
+        ax.set_xlim(lo, hi); ax.set_ylim(lo, hi)
+        ax.set_xticks([0.5, 0.6, 0.7, 0.8]); ax.set_yticks([0.5, 0.6, 0.7, 0.8])
+        ax.set_xlabel(xlab + " AUROC"); ax.set_ylabel(ylab + " AUROC")
+        panel_label(ax, title)
+    axes[0].legend(frameon=False, loc="upper left", handletextpad=0.2)
+    fig.tight_layout(w_pad=2.5)
     save(fig, "pbmc_tf_specificity.pdf")
 
 
@@ -194,41 +199,42 @@ def scmgrn_fig():
              "Megakaryocytes": "Megakaryo.", "Myeloid_cells": "Myeloid", "Neuroendocrine_cells": "Neuroendo.",
              "Stromal_cells": "Stromal", "Lymphoid_cells": "Lymphoid", "HSC": "HSC", "CMP": "CMP", "GMP": "GMP"}
     cts = list(short)
-    fig, axes = plt.subplots(1, 2, figsize=(6.3, 2.5), gridspec_kw={"width_ratios": [1.9, 1]})
+    fig, axes = plt.subplots(1, 2, figsize=(6.4, 2.8), gridspec_kw={"width_ratios": [1.75, 1]})
     ax = axes[0]
     x = np.arange(len(cts))
-    for key, lab, col, mk, o in [("official_scmultiomegrn", "scMultiomeGRN (official code)", C["red"], "s", -0.2),
-                                 ("degree_logreg", "LR on two link counts", C["black"], "D", 0.0),
+    ax.axvspan(8.5, 11.5, color="#f2f2f2", zorder=0, lw=0)
+    for key, lab, col, mk, o in [("official_scmultiomegrn", "scMultiomeGRN (official)", C["red"], "s", -0.2),
+                                 ("degree_logreg", "LR, two link counts", C["black"], "D", 0.0),
                                  ("mevd_fm_h384_obs", "MeVD-GRN", C["blue"], "o", 0.2)]:
-        ax.scatter(x + o, [rows[c][key] for c in cts], s=15, color=col, marker=mk, label=lab, zorder=3,
+        ax.scatter(x + o, [rows[c][key] for c in cts], s=18, color=col, marker=mk, label=lab, zorder=3,
                    edgecolors="white", linewidths=0.3)
-    ax.axvline(8.5, color="#bbbbbb", lw=0.6)
-    ax.text(4, 0.947, "fetal lung", ha="center", fontsize=7, color="#555555")
-    ax.text(10, 0.947, "haematopoiesis", ha="center", fontsize=7, color="#555555")
-    ax.set_xticks(x, [short[c] for c in cts], rotation=55, ha="right")
-    ax.set_ylim(0.895, 0.952)
+    ax.text(4, 0.8915, "fetal lung", ha="center", va="bottom", fontsize=7.6, color="#555555")
+    ax.text(10, 0.8915, "blood", ha="center", va="bottom", fontsize=7.6, color="#555555")
+    ax.set_xticks(x, [short[c] for c in cts], rotation=45, ha="right", rotation_mode="anchor")
+    ax.set_xlim(-0.6, 11.6)
+    ax.set_ylim(0.89, 0.959)
     ax.set_ylabel("Test AUPR")
-    ax.legend(frameon=False, loc="upper center", bbox_to_anchor=(0.5, 1.22), fontsize=6.8, ncol=3,
-              handletextpad=0.2, columnspacing=0.8)
-    ax.text(-0.12, 1.27, "(a)", transform=ax.transAxes, fontsize=8.5, fontweight="bold")
+    panel_label(ax, "(a) Test AUPR per cell type")
+    ax.legend(frameon=False, loc="upper left", fontsize=7.6, ncol=3, handletextpad=0.1, columnspacing=0.5,
+              bbox_to_anchor=(-0.01, 1.02))
     # (b) metric collapse, numbers from docs/results/scmgrn/final/official_vs_scmultiomegrn.md
     ax = axes[1]
     models = [("scMultiomeGRN", (0.913, 0.651, 0.524), C["red"]),
-              ("LR, link counts", (0.919, 0.671, 0.507), C["black"]),
+              ("LR", (0.919, 0.671, 0.507), C["black"]),
               ("beta-model", (0.920, 0.695, 0.541), C["grey"]),
-              ("LSM, 4 dims", (0.679, 0.625, 0.566), C["orange"]),
+              ("LSM", (0.679, 0.625, 0.566), C["orange"]),
               ("MeVD-GRN", (0.924, 0.708, 0.560), C["blue"])]
     xs = np.arange(3)
     for lab, vals, col in models:
         ax.plot(xs, vals, marker="o", ms=3.2, lw=1.0, color=col, label=lab)
     ax.axhline(0.5, color="#444444", lw=0.6, ls="--")
     ax.set_xticks(xs, ["test", "degree-\nmatched", "caliper-\nmatched"])
+    ax.set_xlim(-0.25, 2.25)
     ax.set_ylabel("AUROC")
-    ax.set_ylim(0.45, 0.95)
-    ax.legend(frameon=False, fontsize=6.6, loc="center left", bbox_to_anchor=(0.98, 0.55), handlelength=1.4)
-    ax.text(-0.2, 1.27, "(b)", transform=ax.transAxes, fontsize=8.5, fontweight="bold")
-    ax.set_title("Mean over 12 cell types", fontsize=7.5)
-    fig.tight_layout(w_pad=1.2)
+    ax.set_ylim(0.45, 0.97)
+    panel_label(ax, "(b) Mean AUROC, 12 cell types")
+    ax.legend(frameon=False, fontsize=7.4, loc="upper right", handlelength=1.0, handletextpad=0.4, borderaxespad=0.0, bbox_to_anchor=(1.06, 1.03))
+    fig.tight_layout(w_pad=1.5)
     save(fig, "scmgrn.pdf")
 
 

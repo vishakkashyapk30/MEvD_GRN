@@ -11,11 +11,13 @@
 \usepackage{makecell}
 \usepackage{threeparttable}
 \usepackage[table]{xcolor}
+\definecolor{royal}{HTML}{1F3A93}
 \usepackage{caption}
 \usepackage{subcaption}
 \usepackage{enumitem}
 \usepackage{titlesec}
 \usepackage{fancyhdr}
+\usepackage{multicol}
 \usepackage{tikz}
 \usetikzlibrary{arrows.meta,positioning,fit,backgrounds,calc,shapes.geometric,decorations.pathreplacing}
 \usepackage{tcolorbox}
@@ -23,8 +25,24 @@
 \usepackage[numbers,sort&compress]{natbib}
 \usepackage{xurl}
 \urlstyle{tt}
-\usepackage[colorlinks=true,linkcolor=blue!50!black,citecolor=blue!50!black,urlcolor=blue!50!black]{hyperref}
+\usepackage[colorlinks=true,linkcolor=royal,citecolor=royal,urlcolor=royal]{hyperref}
 \usepackage[capitalise,noabbrev]{cleveref}
+\usepackage[titles]{tocloft}
+% table of contents
+\renewcommand{\cfttoctitlefont}{\color{royal}\LARGE\bfseries}
+\renewcommand{\cftaftertoctitle}{\par\vspace{-0.6em}{\color{royal}\rule{\linewidth}{0.8pt}}\vspace{-0.4em}}
+\renewcommand{\cftsecfont}{\color{royal}\bfseries}
+\renewcommand{\cftsecpagefont}{\color{royal}\bfseries}
+\renewcommand{\cftsecleader}{\cftdotfill{\cftdotsep}}
+\renewcommand{\cftsubsecfont}{\color{black!85}}
+\renewcommand{\cftsubsubsecfont}{\itshape\color{black!70}}
+\renewcommand{\cftsubsubsecpagefont}{\itshape\color{black!70}}
+\setlength{\cftbeforesecskip}{7pt}
+\setlength{\cftbeforesubsecskip}{2pt}
+\setlength{\cftbeforesubsubsecskip}{1pt}
+\setlength{\cftsubsecindent}{1.6em}
+\setlength{\cftsubsubsecindent}{4.0em}
+\setlength{\cftsubsubsecnumwidth}{3.2em}
 
 % colours (Okabe-Ito, matching the figures)
 \definecolor{oiblue}{HTML}{0072B2}
@@ -36,22 +54,27 @@
 \definecolor{oigrey}{HTML}{999999}
 \definecolor{rowgrey}{gray}{0.94}
 
-\captionsetup{font=small,labelfont=bf,margin=0pt,skip=4pt}
+\captionsetup{font=small,labelfont={bf,color=royal},margin=0pt,skip=4pt}
 \captionsetup[table]{position=top}
 \setlist{nosep,leftmargin=1.4em}
-\titleformat{\section}{\large\bfseries}{\thesection}{0.8em}{}
-\titleformat{\subsection}{\normalsize\bfseries}{\thesubsection}{0.7em}{}
-\titleformat{\paragraph}[runin]{\normalsize\bfseries}{}{}{}[.]
+\titleformat{\section}{\color{royal}\large\bfseries}{\thesection}{0.8em}{}[{\color{royal!35}\titlerule[0.5pt]}]
+\titleformat{\subsection}{\color{royal}\normalsize\bfseries}{\thesubsection}{0.7em}{}
+\titleformat{\subsubsection}{\color{royal!85!black}\normalsize\bfseries\itshape}{\thesubsubsection}{0.6em}{}
+\titleformat{\paragraph}[runin]{\color{royal}\normalsize\bfseries}{}{}{}[.]
 \titlespacing*{\section}{0pt}{1.6ex plus .4ex}{0.8ex}
 \titlespacing*{\subsection}{0pt}{1.2ex plus .3ex}{0.5ex}
+\titlespacing*{\subsubsection}{0pt}{1.0ex plus .3ex}{0.4ex}
 \titlespacing*{\paragraph}{0pt}{0.8ex}{0.6em}
+\setcounter{secnumdepth}{3}
+\setcounter{tocdepth}{3}
 
 \pagestyle{fancy}
 \fancyhf{}
-\fancyhead[L]{\small\textsc{MeVD-GRN technical report}}
-\fancyhead[R]{\small August--December 2026}
+\fancyhead[L]{\small\color{royal}GRN Inference using scRNA-seq and scATAC-seq}
+\fancyhead[R]{\small\color{royal}CNS Honors Project 3 Report, Monsoon 2026}
 \fancyfoot[C]{\small\thepage}
 \renewcommand{\headrulewidth}{0.4pt}
+\renewcommand{\headrule}{{\color{royal!50}\hrule height\headrulewidth}}
 \setlength{\headheight}{14pt}
 
 \renewcommand{\arraystretch}{1.12}
@@ -60,5 +83,19 @@
 \newcommand{\second}[1]{\textit{#1}}
 \newcommand{\sota}{\textsc{sota}}
 
-\tcbset{findings/.style={colback=oiblue!4,colframe=oiblue!60!black,boxrule=0.5pt,arc=1.5pt,
-  left=6pt,right=6pt,top=4pt,bottom=4pt,fonttitle=\bfseries\small,coltitle=white,colbacktitle=oiblue!70!black}}
+\tcbset{abstractbox/.style={colback=royal!3,colframe=royal!70,boxrule=0.5pt,arc=2pt,
+  left=10pt,right=10pt,top=6pt,bottom=6pt,fonttitle=\bfseries,coltitle=white,colbacktitle=royal}}
+
+% float placement: keep figures close to their text
+\renewcommand{\topfraction}{0.85}
+\renewcommand{\bottomfraction}{0.6}
+\renewcommand{\textfraction}{0.1}
+\renewcommand{\floatpagefraction}{0.75}
+\setcounter{topnumber}{3}
+\setcounter{bottomnumber}{2}
+\setcounter{totalnumber}{4}
+\makeatletter
+\setlength{\@fptop}{0pt}
+\setlength{\@fpsep}{14pt plus 2pt}
+\setlength{\@fpbot}{0pt plus 1fil}
+\makeatother
