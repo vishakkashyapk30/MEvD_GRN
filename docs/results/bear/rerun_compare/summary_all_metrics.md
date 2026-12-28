@@ -11,7 +11,7 @@ Each cell is `paper -> re-run`. DIRECT-NET has no continuous score, so only top-
 | K562 | DIRECT-NET | n/a | n/a | n/a | n/a | 0.5747 -> 0.5933 |
 | K562 | TRIPOD | 0.4052 -> 0.4053 | 0.1490 -> 0.1491 | 0.3220 -> 0.3222 | 0.1149 -> 0.1146 | 0.5745 -> 0.5893 |
 | K562 | CellOracle | 0.3895 -> 0.3896 | 0.1467 -> 0.1468 | 0.2927 -> 0.2932 | 0.1058 -> 0.1059 | 0.6747 -> 0.6719 |
-| K562 | LINGER | 0.4297 -> 0.4474 | 0.1390 -> 0.1374 | 0.3443 -> 0.3556 | 0.0989 -> 0.0990 | 0.5869 -> 0.6852 |
+| K562 | LINGER | 0.4297 -> 0.4312 | 0.1390 -> 0.1390 | 0.3443 -> 0.3452 | 0.0989 -> 0.0987 | 0.5869 -> 0.6043 |
 | K562 | SCENIC+ | 0.3320 -> 0.3333 | 0.1594 -> 0.1590 | 0.2450 -> 0.2461 | 0.1190 -> 0.1180 | 0.5035 -> 0.5309 |
 | Macrophage_S1 | Pando-GLM | 0.2889 -> 0.2889 | n/a | n/a | n/a | 0.5521 -> 0.5521 |
 | Macrophage_S1 | Pando-XGB | 0.2888 -> 0.2891 | n/a | n/a | n/a | 0.5239 -> 0.5102 |
@@ -20,7 +20,7 @@ Each cell is `paper -> re-run`. DIRECT-NET has no continuous score, so only top-
 | Macrophage_S1 | DIRECT-NET | n/a | n/a | n/a | n/a | 0.6471 -> 0.6443 |
 | Macrophage_S1 | TRIPOD | 0.3317 -> 0.3327 | n/a | n/a | n/a | 0.5503 -> 0.5561 |
 | Macrophage_S1 | CellOracle | 0.2925 -> 0.2921 | n/a | n/a | n/a | 0.4475 -> 0.4466 |
-| Macrophage_S1 | LINGER | 0.3214 -> 0.3295 | n/a | n/a | n/a | 0.4769 -> 0.4292 |
+| Macrophage_S1 | LINGER | 0.3214 -> 0.3250 | n/a | n/a | n/a | 0.4769 -> 0.5018 |
 | Macrophage_S1 | SCENIC+ | 0.2845 -> 0.2751 | n/a | n/a | n/a | 0.8822 -> 0.6930 |
 | Macrophage_S2 | Pando-GLM | 0.2758 -> 0.2753 | n/a | n/a | n/a | 0.6880 -> 0.6880 |
 | Macrophage_S2 | Pando-XGB | 0.2809 -> 0.2804 | n/a | n/a | n/a | 0.5536 -> 0.5491 |
@@ -29,7 +29,7 @@ Each cell is `paper -> re-run`. DIRECT-NET has no continuous score, so only top-
 | Macrophage_S2 | DIRECT-NET | n/a | n/a | n/a | n/a | 0.6401 -> 0.6419 |
 | Macrophage_S2 | TRIPOD | 0.3361 -> 0.3373 | n/a | n/a | n/a | 0.5623 -> 0.5748 |
 | Macrophage_S2 | CellOracle | 0.3005 -> 0.3001 | n/a | n/a | n/a | 0.5114 -> 0.5129 |
-| Macrophage_S2 | LINGER | 0.3243 -> 0.3454 | n/a | n/a | n/a | 0.4597 -> 0.4817 |
+| Macrophage_S2 | LINGER | 0.3243 -> 0.3273 | n/a | n/a | n/a | 0.4597 -> 0.4833 |
 | Macrophage_S2 | SCENIC+ | 0.2789 -> 0.2748 | n/a | n/a | n/a | 0.4865 -> 0.5639 |
 | Naive_mESC | Pando-GLM | 0.1644 -> 0.1667 | 0.1133 -> 0.1138 | 0.1455 -> 0.1476 | 0.1048 -> 0.1067 | 0.4264 -> 0.4709 |
 | Naive_mESC | Pando-XGB | 0.1651 -> 0.1679 | 0.1139 -> 0.1143 | 0.1461 -> 0.1487 | 0.1077 -> 0.1096 | 0.5167 -> 0.5714 |
@@ -47,7 +47,7 @@ Each cell is `paper -> re-run`. DIRECT-NET has no continuous score, so only top-
 | iPS | DIRECT-NET | n/a | n/a | n/a | n/a | 0.3156 -> 0.3072 |
 | iPS | TRIPOD | 0.1185 -> 0.1185 | n/a | n/a | n/a | 0.3506 -> 0.3456 |
 | iPS | CellOracle | 0.1096 -> 0.1100 | n/a | n/a | n/a | 0.2440 -> 0.2471 |
-| iPS | LINGER | 0.1083 -> 0.1209 | n/a | n/a | n/a | 0.1869 -> 0.2599 |
+| iPS | LINGER | 0.1083 -> 0.1086 | n/a | n/a | n/a | 0.1869 -> 0.1967 |
 | iPS | SCENIC+ | 0.0915 -> 0.0912 | n/a | n/a | n/a | 0.1201 -> 0.1012 |
 | mESC_E7.5_rep1 | Pando-GLM | 0.1589 -> 0.1583 | 0.0950 -> 0.0951 | 0.1346 -> 0.1341 | 0.0945 -> 0.0953 | 0.3552 -> 0.3135 |
 | mESC_E7.5_rep1 | Pando-XGB | 0.1589 -> 0.1585 | 0.0946 -> 0.0945 | 0.1345 -> 0.1342 | 0.0945 -> 0.0946 | 0.4007 -> 0.3552 |
