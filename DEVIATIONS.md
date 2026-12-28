@@ -98,7 +98,7 @@ R 4.3 as in the paper, but package versions are whatever resolves today. Known d
 paper's 1.17.1, Seurat 5 (hence the v3-assay workaround above), xgboost 3.x. Any residual small differences (for
 example CellOracle within 0.0006, Pando within 0.003) are consistent with this.
 
-## 8. LINGER (authors' fork, scNN mode)
+## 8. LINGER (authors' fork; scNN mode for mouse, LINGER mode for human)
 
 The BEAR-GRN repository has no LINGER script. The authors' pipeline is their fork github.com/emoeller80281/LINGER
 (`BASH_LINGER/Step_010`–`Step_060` plus a modified `linger_1_92` package; official LINGER is github.com/Durenlab/LINGER).
@@ -120,9 +120,24 @@ The BEAR-GRN repository has no LINGER script. The authors' pipeline is their for
   Naive_mESC (edge Jaccard 0.015).
 - **Memory and resume.** Step_050 needs 40–66 GB (Macrophage_S1 66 GB). The res directory is kept on node-local
   scratch after Step_040 (the 7 h HOMER scan) so that a later out-of-memory kill resumes there (`LINGER_RESUME`).
-- **Result.** Mouse: identical edge set, AUPRC within 0.003 on every ground truth. Human: about 76% shared edges,
-  weak rank agreement, ChIP AUPRC 0.008–0.021 above the paper. Unresolved; one unconfirmed explanation is that the
-  released human networks came from a different LINGER mode.
+- **Mode (deviation from the paper's text, matching its released networks).** The paper says: "Since there was not a
+  pretrained bulk model for the mouse genome, we applied scNN to the mouse datasets and, for consistency, to the human
+  datasets as well", and the fork's `run_linger.sh` hard-codes `METHOD="scNN"`. The released human networks were
+  nevertheless made in LINGER mode. Every released human target is in `data_bulk/bulk_gene_all.txt` (17,719 genes) and
+  every released TF is in `data_bulk/TFName.txt` (638 TFs), on K562, iPS and Macrophage_S1 alike. An scNN re-run adds
+  24–34 TFs and 389–995 targets, almost none of them in those lists, and released-only targets are old HGNC symbols
+  from the bulk list (AARS, ADSS, ARNTL). Only LINGER mode filters genes through `bulk_gene_all.txt`
+  (`linger.preprocess.gene_expression`). Human datasets were therefore re-run with `LINGER_METHOD=LINGER`:
+  Step_010 (pseudo-bulk), then `linger_mode_steps.py` (`preprocess(..., "LINGER")`, `LINGER_tr.training_cpu`,
+  population TF–RE binding / cis / trans networks from `linger.LL_net`), then the fork's Step_050 and Step_060
+  in their LINGER branch. `data_bulk` comes from LINGER's bulk reference archive, staged onto node-local scratch by
+  `stage_linger_bulk.sh`. LINGER mode needs no HOMER scan.
+- **Result.** Mouse (scNN): identical edge set, AUPRC within 0.003 on every ground truth. Human (LINGER mode):
+  released edge set (Jaccard 1.0 on K562, Macrophage_S1 and Macrophage_S2; 0.9993 on iPS), score Spearman 0.95–0.99
+  on K562 and Macrophage (0.16 on iPS, where scores are re-ranked but AUPRC still matches), and AUPRC within 0.0035 of the paper
+  on every ground truth (ChIP: K562 0.4297 → 0.4312, Macrophage_S1 0.3214 → 0.3250, Macrophage_S2 0.3243 → 0.3273,
+  iPS 0.1083 → 0.1086; K562 KO 0.1390 → 0.1390). The earlier scNN human re-runs (ChIP 0.008–0.021 above the paper,
+  about 76% shared edges) are kept in `docs/results/bear/rerun_compare/archive/LINGER_scNN_human_rerun.csv`.
 
 ## 9. SCENIC+ (authors' Snakemake pipeline)
 
@@ -146,7 +161,9 @@ with MALLET LDA, their config writer, their Snakemake workflow, Step07 formattin
 - **Result.** AUPRC within 0.0013 of the paper on every scored cell except Macrophage ChIP (S1 0.2845 → 0.2751,
   S2 0.2783 → 0.2748). Edge sets overlap only partly (Jaccard 0.14–0.45 on K562, iPS and mouse, 0.03–0.05 on
   Macrophage; score Spearman 0.44–0.81 on shared edges), which is expected from the stochastic topic model and
-  gradient boosting.
+  gradient boosting. The Macrophage configuration was checked against the authors' config writer
+  (`update_config_yaml.py`: seed 666, same parameters); the stale hand-written `macrophage_buffer1_config.yaml` in the
+  fork differs only in `n_cpu` and capitalisation, so the Macrophage gap is attributed to these random steps.
   Naive_mESC gives a near-empty network (139 edges), as the released one does (118).
 
 ## 10. Not reproduced

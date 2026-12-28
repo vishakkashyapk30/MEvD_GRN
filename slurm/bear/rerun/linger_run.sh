@@ -37,7 +37,8 @@ case "$DS" in
   Naive_mESC)     RNA=subsampled_RNA_Unpaired_Naive_mESC.csv; ATAC=subsampled_ATAC_Unpaired_Naive_mESC.csv; GENOME=mm10; SPECIES=mouse;;
   *) echo "unknown DS $DS"; exit 1;;
 esac
-METHOD=scNN; ACTIVEF=ReLU; CELL_TYPE="$DS"
+METHOD="${LINGER_METHOD:-scNN}"; ACTIVEF=ReLU; CELL_TYPE="$DS"
+case "$METHOD" in scNN|LINGER) ;; *) echo "LINGER_METHOD must be scNN or LINGER"; exit 1;; esac
 source "$HOME/miniforge3/etc/profile.d/conda.sh"; conda activate linger
 export PYTHONUNBUFFERED=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
 # torch >= 2.6 defaults torch.load to weights_only=True; the fork pickles whole Net objects that it wrote itself one step earlier.
@@ -96,6 +97,48 @@ open(p, "w").write(s)
 PY
 [ $? -eq 0 ] || exit 1
 
+run() { local n=$1; shift; echo "[step] $n $(date +%H:%M)"; python -u "$@" || { echo "[FAIL] $n"; return 1; }; }
+
+# --- LINGER mode (bulk-pretrained; hg38 only), added 28 Dec 2026. The released human LINGER networks are restricted to
+# LINGER's bulk gene list (every released target gene is in data_bulk/bulk_gene_all.txt; ~1k of the scNN re-run's are
+# not), which only method='LINGER' does (linger.preprocess.gene_expression). The paper says it evaluated both the scNN
+# and LINGER models on the human datasets. GRN dir = LINGER's official hg38 data_bulk (staged on this node's /scratch by
+# stage_linger_bulk.sh), plus the fork's provide_data files it lacks. No HOMER: LINGER mode uses the bulk motif tables.
+# Work dir is node-local and kept ($K); each stage leaves a marker so LINGER_RESUME=1 (same node) continues after a failure.
+if [ "$METHOD" = LINGER ]; then
+  [ "$GENOME" = hg38 ] || { echo "LINGER mode needs hg38 (no pretrained bulk model for $GENOME)"; exit 1; }
+  BULK=/scratch/$USER/linger_bulk/data_bulk
+  [ -e "$BULK/.extracted" ] || { echo "no $BULK on $(hostname): run stage_linger_bulk.sh on this node first"; exit 1; }
+  GRN=$W/grn/; mkdir -p "$GRN"; ln -s "$BULK"/* "$GRN"
+  for f in "$L/data/provide_data/"*; do [ -e "$GRN/$(basename "$f")" ] || ln -s "$f" "$GRN/"; done
+  rm -f "$GRN/genome_map_homer.txt"; cp "$L/data/provide_data/genome_map_homer.txt" "$GRN/"
+  grep -Eq '^hg38([[:space:]]|$)' "$GRN/genome_map_homer.txt" || printf 'hg38\thuman\tHomo_sapiens\tGRCh38\t102\tMammal\n' >> "$GRN/genome_map_homer.txt"
+  cp "$B/scripts/linger_mode_steps.py" "$W/code/" || exit 1
+  bash "$B/scripts/stage_inputs.sh" "$DS" "$RNA" "$ATAC" "$W/in" "$SCR/stage" || exit 1
+  K=/scratch/$USER/linger_keep/${DS}_LINGER; D=$K/res
+  if [ -z "${LINGER_RESUME:-}" ]; then rm -rf "$K"; fi
+  mkdir -p "$D"; echo "[keep] $K on $(hostname); done so far: $(cd "$D" && ls -A | grep '^\.done_' | tr '\n' ' ')"
+  isdone() { [ -e "$D/.done_$1" ]; }; mark() { touch "$D/.done_$1"; }
+  cd "$W/code"
+  isdone 010 || { run Step_010 Step_010.Linger_Load_Data.py --rna_data_path "$W/in/$RNA" --atac_data_path "$W/in/$ATAC" \
+      --data_dir "$W" --sample_data_dir "$D" --organism "$SPECIES" --cell_type "$CELL_TYPE" --genome "$GENOME" \
+      --method "$METHOD" || exit 1; mark 010; }
+  for st in preprocess train population; do
+    isdone "$st" || { run "LINGER_$st" linger_mode_steps.py "$st" "$GRN" "$D/" "$SPECIES" "$GENOME" "$ACTIVEF" || exit 1; mark "$st"; }
+  done
+  isdone 050 || { run Step_050 Step_050.Create_Cell_Type_GRN.py --tss_motif_info_path "$GRN" --genome "$GENOME" \
+      --method "$METHOD" --sample_data_dir "$D" --cell_type "$CELL_TYPE" --organism "$SPECIES" --num_cpu "$NC" || exit 1; mark 050; }
+  GRNF="$D/cell_type_specific_trans_regulatory_${CELL_TYPE}.txt"; mkdir -p "$W/formatted"
+  run Step_060 Step_060.Format_Inferred_Grn.py --output_dir "$W/formatted" --inferred_grn_file "$GRNF" \
+      --cell_type "$CELL_TYPE" --sample_name "$DS" || exit 1
+  OUT_ROOT="${OUT_ROOT_LM:-$B/out_lingermode}"; OUTD=$OUT_ROOT/$DS/LINGER; X=$OUT_ROOT/${DS}_extras/LINGER; mkdir -p "$OUTD" "$X"
+  F=$(ls "$W/formatted/"*.tsv | head -1)
+  [ -s "$F" ] && gzip -c "$F" > "$OUTD/$(basename "$F").gz.tmp" && mv "$OUTD/$(basename "$F").gz.tmp" "$OUTD/$(basename "$F").gz" \
+    && echo "[publish] $OUTD/$(basename "$F").gz $(wc -l < "$F") lines" || { echo "[publish] no network"; exit 1; }
+  cp "$D"/Symbol.txt "$D"/TFName.txt "$X/" 2>/dev/null
+  echo "[done] $(date)"; exit 0
+fi
+
 # --- data: provide_data (TSS + TF motif tables) with hg38 added the way the fork's run_linger.sh does it
 GRN=$W/provide_data/; cp -r "$L/data/provide_data" "$W/"
 if [ "$GENOME" = hg38 ] && [ ! -s "$GRN/TSS_hg38.txt" ]; then
@@ -132,7 +175,6 @@ cp "$REF/$GENOME/$GENOME.fa" "$W/genome.fa"; export HOMER_GENOME="$W/genome.fa"
 # inputs (STAB_IDX / PERTURB modes as in run_method.sh)
 bash "$B/scripts/stage_inputs.sh" "$DS" "$RNA" "$ATAC" "$W/in" "$SCR/stage" || exit 1
 cd "$W/code"
-run() { local n=$1; shift; echo "[step] $n $(date +%H:%M)"; python -u "$@" || { echo "[FAIL] $n"; return 1; }; }
 D=$W/res
 # Steps 010-030 (pseudo-bulk, single-cell training, TF-RE binding) are the slow part and do not depend on later steps;
 # optionally cached on the gateway as a tar after 030, so a failure in a later step does not repeat them. OPT-IN with
