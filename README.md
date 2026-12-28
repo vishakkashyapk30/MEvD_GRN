@@ -3,8 +3,7 @@
 Re-run of the **published GRN-inference methods** from BEAR-GRN (Nat Commun 2026) on **all nine datasets**, using the
 authors' own inference scripts, and a check of every re-run network against the paper's reported numbers.
 
-- **Scope:** 9 datasets × 9 methods = **81 networks**. 78 are produced and scored. The last three (SCENIC+ on
-  Macrophage_S1, Macrophage_S2 and iPS) are running and will be added when they finish.
+- **Scope:** 9 datasets × 9 methods = **81 networks**, all produced and scored.
 - **Methods:** Pando (GLM), Pando (XGBoost), FigR, GRaNIE, DIRECT-NET, TRIPOD, CellOracle, LINGER, SCENIC+.
 - **Datasets:** K562, Macrophage_S1, Macrophage_S2, iPS, mESC_E7.5_rep1, mESC_E7.5_rep2, mESC_E8.5_rep1,
   mESC_E8.5_rep2, Naive_mESC.
@@ -23,8 +22,8 @@ interpreting a gap.
 and are shipped in [data/paper/](data/paper/). The released networks score within 0.00055 AUPRC of those numbers, so
 the scoring port is faithful, and a re-run that equals the released network equals the paper.
 
-Absolute AUPRC difference, re-run vs paper, over all scored ground truths (ChIP, KO, Union, Intersection; 26 cells per
-method; 23 for SCENIC+ so far). Over all 205 cells the median is 0.0004 and 95% are within 0.005.
+Absolute AUPRC difference, re-run vs paper, over all scored ground truths (ChIP, KO, Union, Intersection; 27 cells per
+method). Over all 216 cells the median is 0.0004 and 94% are within 0.005.
 
 | method | median \|Δ\| | max \|Δ\| | note |
 |---|---|---|---|
@@ -32,12 +31,13 @@ method; 23 for SCENIC+ so far). Over all 205 cells the median is 0.0004 and 95% 
 | CellOracle | 0.0003 | 0.0006 | |
 | Pando-GLM | 0.0003 | 0.0022 | |
 | Pando-XGB | 0.0003 | 0.0028 | |
-| TRIPOD | 0.0036 | 0.0069 | mouse runs 0.004–0.007 low; human within 0.0012 |
+| TRIPOD | 0.0035 | 0.0069 | mouse runs 0.004–0.007 low; human within 0.0012 |
 | GRaNIE | 0.0019 | 0.0103 | largest: Naive_mESC, Intersection ground truth |
-| SCENIC+ | 0.0002 | 0.0013 | same scores, different edges (edge Jaccard 0.14–0.35); Macrophage and iPS pending |
-| LINGER | 0.0010 | 0.0210 | mouse within 0.003; human re-runs score higher than the paper (see below) |
+| SCENIC+ | 0.0002 | 0.0095 | same scores, different edges (edge Jaccard 0.03–0.45); largest: Macrophage_S1 ChIP (see below) |
+| LINGER | 0.0008 | 0.0210 | mouse within 0.003; human re-runs score higher than the paper (see below) |
 
-On the ChIP ground truth alone, every re-run except human LINGER is within 0.007 AUPRC of the paper.
+On the ChIP ground truth alone, every re-run except human LINGER is within 0.0095 AUPRC of the paper (the largest
+is SCENIC+ on Macrophage_S1; all others are within 0.007).
 
 DIRECT-NET has no continuous score in the benchmark, so only its top-10k precision exists. That is within 0.02 of
 the paper on all nine datasets.
@@ -52,7 +52,7 @@ Top-10k precision on ChIP (re-run minus paper) is looser than AUPRC for three me
 | GRaNIE | up to about 0.05, both signs (Macrophage_S1 0.034 → 0.075; Naive_mESC +0.046; E8.5_rep2 −0.043) | the authors' prebuilt PWMScan binding-site scan is offline; a substitute scan was calibrated |
 | TRIPOD | within 0.03 | metacell clustering is not reproducible across software versions |
 | LINGER, human datasets | ChIP AUPRC +0.008 to +0.021 (K562 0.430 → 0.447, Macrophage_S2 0.324 → 0.345, iPS 0.108 → 0.121) | open; see below |
-| SCENIC+ | top-10k precision within about 0.08, AUPRC within 0.0013 | random steps (LDA topic model, gradient boosting); edges differ, scores do not |
+| SCENIC+ | AUPRC within 0.0013 except Macrophage ChIP (S1 0.2845 → 0.2751, S2 0.2783 → 0.2748); top-10k precision within about 0.08 except Macrophage_S1 (0.882 → 0.693) | random steps (LDA topic model, gradient boosting); Macrophage edge sets overlap least (Jaccard 0.03–0.05) |
 
 **LINGER.** The five mouse re-runs contain exactly the released edge set (Jaccard 1.0, score Spearman 0.89–0.94), and
 AUPRC is within 0.003 on every ground truth. The four human re-runs share about 76% of their edges with the released

@@ -96,8 +96,10 @@ def read_table(path: str) -> pd.DataFrame:
 
 def load_gt(path: str) -> pd.DataFrame:
     gt = read_table(path)
-    gt = pd.DataFrame({"Source": gt["Source"].astype(str).str.upper(),
-                       "Target": gt["Target"].astype(str).str.upper()}).drop_duplicates()
+    # strip(): the released Naive_mESC KO file (RN112 / GROUND.TRUTHS.KO RN111) has a trailing space on every
+    # Target, which left 0 evaluable edges; the authors' R loader (data.table::fread, strip.white=TRUE) drops it.
+    gt = pd.DataFrame({"Source": gt["Source"].astype(str).str.strip().str.upper(),
+                       "Target": gt["Target"].astype(str).str.strip().str.upper()}).drop_duplicates()
     return gt.reset_index(drop=True)
 
 

@@ -143,16 +143,16 @@ with MALLET LDA, their config writer, their Snakemake workflow, Step07 formattin
   72 GB with 8. Those rules use 2 workers on mouse and 1 on human (`SP_CTX_NCPU`). A `menr=1` Snakemake resource also
   stops cisTarget and DEM from running at the same time. These change scheduling only, not results.
 - **Memory.** Human cisTarget peaks at about 103 GB even with one worker, so the human runs use 116 GB.
-- **Result.** AUPRC within 0.0013 of the paper on every scored cell. Edge sets overlap only partly (Jaccard 0.14–0.35,
-  score Spearman 0.44–0.81 on shared edges), which is expected from the stochastic topic model and gradient boosting.
+- **Result.** AUPRC within 0.0013 of the paper on every scored cell except Macrophage ChIP (S1 0.2845 → 0.2751,
+  S2 0.2783 → 0.2748). Edge sets overlap only partly (Jaccard 0.14–0.45 on K562, iPS and mouse, 0.03–0.05 on
+  Macrophage; score Spearman 0.44–0.81 on shared edges), which is expected from the stochastic topic model and
+  gradient boosting.
   Naive_mESC gives a near-empty network (139 edges), as the released one does (118).
 
 ## 10. Not reproduced
 
 - The paper's modality-shuffle, stability and scalability experiments (planned next).
 - Top-10k precision on ground truths other than ChIP (the paper reports it for ChIP only).
-- The Naive_mESC knockout ground truth: the scorer finds no evaluable edges, where the paper reports thousands. This
-  bug is still open in the scorer.
 - Any statistical comparison across seeds. Each network was run once.
 
 ## 11. Scoring
@@ -162,3 +162,9 @@ port of BEAR's metric code (`src/benchmarks/bear_metrics.py`). It scores the rel
 the numbers printed in the paper's Supplementary Data, which is why re-run versus paper and re-run versus released
 agree. Edge-set Jaccard and rank correlation between each re-run and released network are in the per-dataset CSVs
 (`jaccard_all`, `jaccard_top10k`, `spearman_shared`, as written by `31_bear_rerun_compare.py`).
+
+The released Naive_mESC knockout ground truth (`GROUND.TRUTHS.KO/filtered_RN111_Naive_mESC.tsv`, identical to
+`GROUND.TRUTHS/filtered_RN112_Naive_mESC.tsv`) has a trailing space after every target gene name, so no edge
+matched. The scorer strips whitespace from ground-truth gene names, as the authors' R loader evidently does: with
+that, the released networks reproduce the paper's Naive_mESC knockout AUPRC and evaluable-edge counts exactly for
+all eight scored methods. No other ground-truth file has the problem, and no other score changed.
